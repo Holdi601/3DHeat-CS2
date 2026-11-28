@@ -192,13 +192,51 @@ def _s2v_text(tool: Path, pak: Path, inner: str) -> str:
         return out.read_text(encoding="utf-8", errors="replace")
 
 
+#: Item names the catalogue lists: the guns, knives, grenades, kit and the Zeus (`weapon_*`), the armour, defuse
+#: kit and the like (`item_*`); the agents are `customplayer_*` items with an agent's body.
+WEAPON_PREFIXES = ("weapon_", "item_")
+
+
+def catalogue_entries(ig: dict) -> list[tuple[str, str, dict]]:
+    """
+    (kind, id, the item over its prefabs) of everything the catalogue lists, from `items_game.txt` alone
+    (so `catalog_items` needs no Source2Viewer): once per id, the base item where a name is given twice.
+    """
+    prefabs = ig.get("prefabs", {})
+    chosen: dict[str, tuple[str, dict, bool]] = {}
+    for _num, defs in (ig.get("items") or {}).items():
+        if not isinstance(defs, dict):
+            continue
+        it = _resolved(defs, prefabs)
+        nm = str(it.get("name", ""))
+        if nm.startswith(WEAPON_PREFIXES):
+            kind, uid = "weapon", nm
+        elif nm.startswith("customplayer_") and str(defs.get("model_player", "")).startswith("agents/"):
+            kind, uid = "person", nm[len("customplayer_"):]
+        else:
+            continue
+        base = str(defs.get("baseitem", "0")) == "1"
+        if uid not in chosen or (base and not chosen[uid][2]):
+            chosen[uid] = (kind, it, base)
+    return [(k, uid, it) for uid, (k, it, _b) in chosen.items()]
+
+
+def install_items(csgo: Path) -> dict[str, list[str]]:
+    """The ids the install's catalogue would list, by kind ("weapon", "person"), read straight from the package."""
+    vpk = Vpk(csgo / "pak01_dir.vpk")
+    ig = parse_kv(vpk.read("scripts/items/items_game.txt").decode("utf-8-sig", "replace")).get("items_game", {})
+    out: dict[str, list[str]] = {}
+    for kind, uid, _it in catalogue_entries(ig):
+        out.setdefault(kind, []).append(uid)
+    return {k: sorted(v) for k, v in out.items()}
+
+
 def build_catalog(csgo: Path, tool: Path, vdata_text: str | None = None) -> tuple[list[dict], dict]:
     """The catalogue's items, and per item the model path inside the package (for `models`)."""
     pak = csgo / "pak01_dir.vpk"
     vpk = Vpk(pak)
     loc = localisation(vpk)
     ig = parse_kv(vpk.read("scripts/items/items_game.txt").decode("utf-8-sig", "replace")).get("items_game", {})
-    prefabs = ig.get("prefabs", {})
     if vdata_text is None:
         try:
             vdata_text = _s2v_text(tool, pak, "scripts/weapons.vdata_c")
@@ -211,15 +249,8 @@ def build_catalog(csgo: Path, tool: Path, vdata_text: str | None = None) -> tupl
     name_of = lambda tok: loc.get(str(tok or "").lstrip("#").lower(), "")  # noqa: E731
     items: list[dict] = []
     models: dict[str, str] = {}
-    seen = set()
-    for _num, defs in (ig.get("items") or {}).items():
-        if not isinstance(defs, dict):
-            continue
-        it = _resolved(defs, prefabs)
-        nm = it.get("name", "")
-        if nm.startswith("weapon_") and str(defs.get("baseitem", "0")) == "1" or nm in vdata and nm not in seen:
-            if nm in seen:
-                continue
+    for kind, nm, it in catalogue_entries(ig):
+        if kind == "weapon":
             v = vdata.get(nm, {})
             cls = WEAPON_CLASS.get(str(v.get("m_WeaponType", "")), "") or VISUAL_CLASS.get(
                 str((it.get("visuals") or {}).get("weapon_type", "")).lower(), "")
@@ -233,23 +264,18 @@ def build_catalog(csgo: Path, tool: Path, vdata_text: str | None = None) -> tupl
             if v.get("m_nPrimaryAmmoType"):
                 e["ammo"] = v["m_nPrimaryAmmoType"]
             items.append(e)
-            seen.add(nm)
             if model:
                 models[nm] = model
-        elif str(defs.get("model_player", "")).startswith("agents/") and nm.startswith("customplayer_"):
-            uid = nm[len("customplayer_"):]
-            if uid in seen:
-                continue
-            label = name_of(it.get("item_name")) or uid
-            folder = max((f for f in FACTIONS if uid.startswith(f)), key=len, default=uid)
+        else:
+            label = name_of(it.get("item_name")) or nm
+            folder = max((f for f in FACTIONS if nm.startswith(f)), key=len, default=nm)
             group = label.split(" | ", 1)[1] if " | " in label else FACTIONS.get(folder, folder)
-            if label.lower().startswith("default ") or label == uid:
-                variant = uid[len(folder):].strip("_").replace("variant", "").replace("var", "")
+            if label.lower().startswith("default ") or label == nm:
+                variant = nm[len(folder):].strip("_").replace("variant", "").replace("var", "")
                 label = f"{group} ({variant.upper()})" if variant else group
-            items.append({"id": uid, "kind": "person", "name": label, "class": "agent", "group": group,
-                          "nation": _side(it), "key": uid, "numbers": {}, "rarity": it.get("item_rarity", "")})
-            seen.add(uid)
-            models[uid] = it["model_player"]
+            items.append({"id": nm, "kind": "person", "name": label, "class": "agent", "group": group,
+                          "nation": _side(it), "key": nm, "numbers": {}, "rarity": it.get("item_rarity", "")})
+            models[nm] = it["model_player"]
     return items, models
 
 
@@ -419,9 +445,10 @@ def run_catalog(game: str | None, out: str | None, s2v: str | None, vdata: str |
     folder = Path(out) if out else (levels_dir() / "cs2" if levels_dir() else None)
     if folder is None:
         raise ValueError("no output folder: pass --out or set HEAT3D_LEVELS")
-    pack = folder.parent / "model-packs" / "cs2" / "model-pack.json" if not out else None
+    # The model pack beside the catalogue's folder (`<levels>/model-packs/cs2`), when there is one.
+    pack = folder.parent / "model-packs" / "cs2" / "model-pack.json"
     have = {}
-    if pack and pack.is_file():
+    if pack.is_file():
         have = json.loads(pack.read_text(encoding="utf-8")).get("units", {})
     for it in items:
         if it["id"] in have:

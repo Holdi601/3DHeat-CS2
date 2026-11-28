@@ -28,9 +28,10 @@ and output, with examples.
 No Python needed: download the file for your system (Windows, Linux incl. Steam Deck) from the
 [latest release](https://github.com/Holdi601/3DHeat-CS2/releases/latest), check it against `SHA256SUMS`,
 unpack it and start `heat3d-cs2`. Its window finds your CS2 install, says what is missing (the game,
-Source2Viewer-CLI for maps, disk space), lists the maps that are new or changed since the last export and
-exports the ones you pick into the 3DHeat levels folder, converts demos, writes the catalogue and the model
-pack, and asks before it updates itself. `heat3d-cs2 --help` lists its commands; `heat3d-cs2 demos ...`
+Source2Viewer-CLI for maps, disk space), lists the maps that are new or changed since the last export (every
+map of the game's own map groups, a new mode's map such as Rush's `rush_001` too) and exports the ones you pick
+into the 3DHeat levels folder, converts demos, writes the catalogue and the model pack (and says when a game
+update brought a weapon or agent the catalogue does not have yet), and asks before it updates itself. `heat3d-cs2 --help` lists its commands; `heat3d-cs2 demos ...`
 runs the commands below without Python. The 3DHeat app's Extractors panel can install and update it for you.
 See [Installing](https://holdi601.github.io/3DHeat-CS2/installing.html).
 
@@ -391,7 +392,8 @@ front, top up. The viewer draws them in place of its built-in figures.
 Both need a Source2Viewer build that reads the installed game's
 `weapons.vdata` (21.1 reads the current one). With an older build, `catalog`
 leaves out the weapons' numbers and `models` the knives, grenades and kit; give
-`catalog --vdata <decompiled weapons.vdata>` instead, or update Source2Viewer.
+`catalog --vdata <decompiled weapons.vdata>` instead, or update Source2Viewer. Maps the game rebuilt since
+November 2026 (`de_cbble`) need 21.1 as well; the window's Source2Viewer check names the version it found.
 
 ```bash
 python -m heat3d_cs2 catalog

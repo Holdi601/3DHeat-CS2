@@ -8,6 +8,7 @@ runs the app from a checkout; the release executables run the same.
 
 from __future__ import annotations
 
+import struct
 from pathlib import Path
 
 from . import __version__
@@ -53,13 +54,50 @@ def _find(given: str | None) -> Path | None:
     return None
 
 
+#: Map groups' members that are no level to play: the lobby's map vote, the training course.
+NOT_PLAYED = ("lobby_", "training")
+
+
+def played_maps(csgo: Path) -> dict[str, str]:
+    """
+    The maps the game's own map groups list (`gamemodes.txt`: every mode's map pool, online and
+    offline), with their English names. A mode with a map of its own name (Rush's `rush_001`) is
+    found here, not by its prefix. Empty when the package cannot be read.
+    """
+    from .gear import localisation, parse_kv
+    from .vpk import Vpk
+
+    try:
+        vpk = Vpk(csgo / "pak01_dir.vpk")
+        modes = parse_kv(vpk.read("gamemodes.txt").decode("utf-8-sig", "replace"))
+        try:
+            loc = localisation(vpk)
+        except KeyError:
+            loc = {}
+    except (OSError, KeyError, ValueError, struct.error):
+        return {}
+    g = next((v for v in modes.values() if isinstance(v, dict)), {})
+    names: dict[str, str] = {}
+    for group in (g.get("mapgroups") or {}).values():
+        for m in (group.get("maps") or {}) if isinstance(group, dict) else ():
+            if not m.lower().startswith(NOT_PLAYED):
+                names[m.lower()] = ""
+    for m, d in (g.get("maps") or {}).items():
+        if m.lower() in names and isinstance(d, dict):
+            names[m.lower()] = loc.get(str(d.get("nameID", "")).lstrip("#").lower(), "")
+    return names
+
+
 def _maps(game: Path) -> list[MapSource]:
-    folder = game / "game" / "csgo" / "maps"
+    csgo = game / "game" / "csgo"
+    played = played_maps(csgo)
     out = []
-    for p in sorted(folder.glob("*.vpk")):
+    for p in sorted((csgo / "maps").glob("*.vpk")):
         stem = p.stem.lower()
-        if stem.startswith(MAP_PREFIXES) and not stem.endswith(("_vanity", "_preview")):
-            out.append(MapSource(p.stem, p.stem, [p]))
+        if stem.endswith(("_vanity", "_preview")) or not (stem.startswith(MAP_PREFIXES) or stem in played):
+            continue
+        # The English name for the search ("Dust II"), the file's name as the id.
+        out.append(MapSource(p.stem, p.stem, [p], note=played.get(stem, "")))
     return out
 
 
@@ -79,6 +117,59 @@ def _extract(game: Path, m: MapSource, out: Path, log) -> list[Path]:
     return [p for p in (level, out / f"{m.id}.layouts.json") if p.is_file()]
 
 
+#: The other content an install gives: (id, title, kind). Both are made from the game's package.
+CONTENT = (("catalog", "Weapons, grenades, kit and agents catalogue", "catalog"),
+           ("models", "Agents' and weapons' models (local model pack)", "models"))
+
+
+def _contents(game: Path) -> list[MapSource]:
+    pak = game / "game" / "csgo" / "pak01_dir.vpk"
+    return [MapSource(cid, title, [pak], kind=kind) for cid, title, kind in CONTENT]
+
+
+def _pack_folder(out: Path) -> Path:
+    """The model pack's folder beside the catalogue's (`<levels>/model-packs/cs2` for `<levels>/cs2`)."""
+    return out.parent / "model-packs" / "cs2"
+
+
+def _existing(out: Path, m: MapSource) -> list[Path]:
+    """What a map or content entry extracted before there were manifests left behind."""
+    kind = m.kind
+    if kind == "catalog":
+        return [out / "catalog.json"]
+    if kind == "models":
+        return [_pack_folder(out) / "model-pack.json"]
+    return [out / f"{m.id}.glb"]
+
+
+def _extract_content(game: Path, m: MapSource, out: Path, log) -> list[Path]:
+    import json
+
+    from .gear import run_catalog, run_models
+
+    csgo = str(game / "game" / "csgo")
+    if m.id == "catalog":
+        out.mkdir(parents=True, exist_ok=True)
+        if run_catalog(csgo, str(out), None) != 0:
+            raise RuntimeError("heat3d_cs2 catalog failed")
+        return [out / "catalog.json"]
+    if m.id == "models":
+        pack = _pack_folder(out)
+        if run_models(csgo, str(pack), None, None, False) != 0:
+            raise RuntimeError("heat3d_cs2 models: no model written")
+        index = pack / "model-pack.json"
+        units = json.loads(index.read_text(encoding="utf-8")).get("units", {})
+        return [index, *(pack / u["file"] for u in units.values() if (pack / u.get("file", "")).is_file())]
+    raise ValueError(f"no such content: {m.id}")
+
+
+def _catalog_items(game: Path) -> dict[str, list[str]]:
+    """The weapons (guns, knives, grenades, kit, Zeus) and agents the install holds, by the catalogue's kinds."""
+    from .gear import install_items
+
+    return install_items(game / "game" / "csgo")
+
+
 def _build(game: Path) -> str | None:
     from .gear import game_build
 
@@ -86,11 +177,33 @@ def _build(game: Path) -> str | None:
     return None if b == "unknown" else b
 
 
+#: The oldest Source2Viewer that reads every map of the current game (de_cbble since 2026-11-24 needs 21.1).
+MIN_SOURCE2VIEWER = (21, 1)
+
+
+def _s2v_version(tool: Path) -> tuple[int, ...] | None:
+    """Source2Viewer-CLI's version (`--version` prints "Version: 21.1.7798+..."), or None when it does not say."""
+    import re
+    import subprocess
+
+    try:
+        run = subprocess.run([str(tool), "--version"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    m = re.search(r"Version:\s*(\d+)\.(\d+)", run.stdout or "")
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
 def _checks(found: dict, levels: Path) -> list[Check]:
     from .mapexport import SOURCE2VIEWER_URL, find_source2viewer
 
     try:
         s2v, ok = str(find_source2viewer()), True
+        old = _s2v_version(Path(s2v))
+        if old is not None and old < MIN_SOURCE2VIEWER:
+            # Still usable: most maps export; the ones the game rebuilt since do not.
+            s2v += (f" (version {'.'.join(map(str, old))}: maps the game rebuilt since November 2026, such as "
+                    f"de_cbble, need {'.'.join(map(str, MIN_SOURCE2VIEWER))} or newer from {SOURCE2VIEWER_URL})")
     except FileNotFoundError:
         s2v, ok = (f"not found; maps, the catalogue and the model pack need it (demos do not). Download its "
                    f"command-line build for this system from {SOURCE2VIEWER_URL}, then put it on PATH or set "
@@ -128,10 +241,12 @@ SPEC = Spec(
     games=[GameSpec(
         key="cs2", label="Counter-Strike 2", find=_find, subdir="cs2", build=_build,
         maps=_maps, extract=_extract,
-        existing_outputs=lambda out, m: [out / f"{m.id}.glb"],
+        existing_outputs=_existing,
         # 1.3.0: what bullets pass (fences, grates) is its own part, for the wallbang trace.
         output_version="1.3.0",
         platforms=("windows-x64", "linux-x64"),
+        # The catalogue and the model pack as content: a game update that brings a weapon or an agent shows.
+        contents=_contents, extract_content=_extract_content, catalog_items=_catalog_items,
     )],
     checks=_checks,
     tasks=[

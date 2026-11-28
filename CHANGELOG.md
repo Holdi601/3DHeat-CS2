@@ -10,6 +10,22 @@
   second and at every tick where it changes. Without the map's level the line-of-sight columns stay empty.
 - `view <demos> -o <folder>`: writes only that sidecar beside matches written by an earlier version (no new
   table, no new container), so older conversions need not be redone whole.
+- New content is noticed, not only new maps: the catalogue and the model pack are content entries of the
+  install (`status --json` lists them with their state), and the weapons (guns, knives, grenades, kit, the
+  Zeus) and agents the install holds are compared with the catalogue's, so a game update that brings one says
+  so. The check reads `items_game.txt` straight from the package, without Source2Viewer.
+- The maps are the game's own: every map in a mode's map group (`gamemodes.txt`), with its English name in the
+  note, so a mode's map without a known prefix (Rush's `rush_001`, "Complex") is found; the lobby's map vote,
+  the training course, the vanity and preview scenes stay out.
+- The catalogue lists every `weapon_*` and `item_*` of `items_game.txt` once (the arms race's golden knife
+  `weapon_knifegg` was missing), and no longer the `default` template of `weapons.vdata`.
+- `catalog --out <folder>` links the models of the pack beside it (`<folder>/../model-packs/cs2`), as the
+  default folder did.
+- `check-new [--json] [--auto-extract]`: the unattended check (skipped while the game runs or updates, at low
+  priority, no window) writes `<levels>/.heat3d-status/<tool>.json`; `--auto-extract` takes only what is new
+  and replaces nothing. `extract --content` and `extract content:<id>` extract the catalogue or the model pack.
+- The Source2Viewer check names the version found and says when it is older than 21.1, which the maps the
+  game rebuilt since November 2026 (`de_cbble`) need.
 
 ## 1.4.0
 

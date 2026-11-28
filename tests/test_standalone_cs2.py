@@ -95,3 +95,89 @@ def test_tasks_and_tools():
     argv = S.SPEC.tasks[0].argv({"src": "in", "out": "o"}, Path("levels"))
     assert argv == ["heat3d_cs2", "demos", "in", "-o", "o"]
     assert entry.run_tool(S.SPEC, "heat3d_cs2", ["--help"]) == 0
+
+
+def vpk(files: dict[str, bytes]) -> bytes:
+    """A version 1 Valve package holding `files` in its directory tree (each file's bytes as its preload)."""
+    import struct
+
+    tree = {}
+    for path, data in files.items():
+        folder, _, name = path.rpartition("/")
+        stem, _, ext = name.rpartition(".")
+        tree.setdefault(ext, {}).setdefault(folder or " ", []).append((stem, data))
+    out = b""
+    for ext, folders in tree.items():
+        out += ext.encode() + b"\0"
+        for folder, names in folders.items():
+            out += folder.encode() + b"\0"
+            for stem, data in names:
+                out += stem.encode() + b"\0" + struct.pack("<IHHIIH", 0, len(data), 0x7FFF, 0, 0, 0xFFFF) + data
+            out += b"\0"
+        out += b"\0"
+    out += b"\0"
+    return struct.pack("<III", 0x55AA1234, 1, len(out)) + out
+
+
+GAMEMODES = b'''"GameModes.txt" { "mapgroups" {
+  "mg_active" { "maps" { "de_alpha" "" } }
+  "mg_rush_001" { "maps" { "rush_001" "" } }
+  "mg_lobby" { "maps" { "lobby_mapveto" "" "training1" "" } } }
+  "maps" { "rush_001" { "nameID" "#SFUI_Map_rush_001" } "de_alpha" { "nameID" "#SFUI_Map_de_alpha" } } }'''
+ENGLISH = b'"lang" { "Tokens" { "SFUI_Map_rush_001" "Complex" "SFUI_Map_de_alpha" "Alpha" } }'
+ITEMS = b'''"items_game" { "prefabs" { "grenade" { "item_class" "weapon_hegrenade" } }
+  "items" {
+    "7" { "name" "weapon_ak47" "baseitem" "1" "item_name" "#SFUI_WPNHUD_AK47" }
+    "44" { "name" "weapon_hegrenade" "prefab" "grenade" "baseitem" "1" }
+    "55" { "name" "item_defuser" }
+    "41" { "name" "weapon_knifegg" "baseitem" "0" }
+    "9000" { "name" "weapon_ak47" "baseitem" "0" }
+    "5036" { "name" "customplayer_ctm_sas" "model_player" "agents/models/ctm_sas/ctm_sas.vmdl" }
+    "5037" { "name" "customplayer_spectator" "model_player" "models/x.vmdl" }
+    "1209" { "name" "sticker" }
+  } }'''
+
+
+def real_install(tmp_path: Path) -> Path:
+    root = install(tmp_path)
+    csgo = root / "game" / "csgo"
+    (csgo / "pak01_dir.vpk").write_bytes(vpk({"gamemodes.txt": GAMEMODES, "resource/csgo_english.txt": ENGLISH,
+                                               "scripts/items/items_game.txt": ITEMS}))
+    for name in ("rush_001", "training1", "graphics_settings", "workshop_preview_alpha"):
+        (csgo / "maps" / f"{name}.vpk").write_bytes(name.encode())
+    return root
+
+
+def test_maps_of_the_map_groups(tmp_path):
+    """A mode's map without a known prefix (Rush's `rush_001`) is a map; the lobby and training are not."""
+    root = real_install(tmp_path)
+    maps = {m.id: m.note for m in S._maps(root)}
+    assert maps == {"cs_bravo": "", "de_alpha": "Alpha", "rush_001": "Complex"}
+
+
+def test_catalogue_items_and_contents(tmp_path):
+    root = real_install(tmp_path)
+    # Every gun, grenade, kit item and the arms race's golden knife; each once; agents with an agent's body.
+    assert S._catalog_items(root) == {"weapon": ["item_defuser", "weapon_ak47", "weapon_hegrenade", "weapon_knifegg"],
+                                      "person": ["ctm_sas"]}
+    contents = S._contents(root)
+    assert [(c.id, c.kind) for c in contents] == [("catalog", "catalog"), ("models", "models")]
+    assert contents[0].sources == [root / "game" / "csgo" / "pak01_dir.vpk"]
+    out = tmp_path / "levels" / "cs2"
+    assert S._existing(out, contents[0]) == [out / "catalog.json"]
+    assert S._existing(out, contents[1]) == [tmp_path / "levels" / "model-packs" / "cs2" / "model-pack.json"]
+    assert S._existing(out, S._maps(root)[0]) == [out / "cs_bravo.glb"]
+
+
+def test_status_lists_the_new_items(tmp_path, capsys):
+    """An untracked catalogue lacking an item: the catalogue is outdated and the item new."""
+    root = real_install(tmp_path)
+    out = tmp_path / "levels" / "cs2"
+    out.mkdir(parents=True)
+    (out / "catalog.json").write_text(json.dumps({"format": "3dheat-catalog", "items": [
+        {"id": "weapon_ak47", "kind": "weapon"}, {"id": "weapon_hegrenade", "kind": "weapon"},
+        {"id": "item_defuser", "kind": "weapon"}, {"id": "ctm_sas", "kind": "person"}]}))
+    entry.main(spec_on(root), ["status", "--json"])
+    g = json.loads(capsys.readouterr().out)["games"][0]
+    assert {c["id"]: c["state"] for c in g["content"]} == {"catalog": "outdated", "models": "new"}
+    assert g["items"]["new"] == {"weapon": ["weapon_knifegg"]} and g["items"]["new_count"] == 1
