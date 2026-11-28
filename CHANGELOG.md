@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.6.0
+
+- Every row says which side of the map its team plays (`mapSide` 1 / 2, `mapSideFrom`), per round as the teams
+  change ends: the same team assignment in Excel, Python or 3DHeat.
+- `mapSide` is found round by round by the shared [map side rule](https://github.com/Holdi601/3DHeat/blob/main/docs/map-side.md)
+  from where the CT and the T players first stand (their first `position` row; grenades and other events do not
+  count). The CT end of a map does not move, so `CT` keeps one `mapSide` over a whole match, and over every match
+  of a map, while a team (`team`) changes it with its side at half time and in overtime. Grenades in flight, which
+  carry no side, get the side their team plays that round. The `side` and `team` columns are unchanged.
+- The match document's `selfCheck.mapSide`: the rows per side and, per round, which side and team play side 1.
+- Checked on 165 matches (3,565 rounds, regulation and overtime): every round has one side on each end and, but
+  for one player who stood on the other side through a long pause, one team on each; CT kept one `mapSide` in every round of every match, and the same one in every match of a map.
+- Matches converted by 1.5 stay current (`currentFrom` in `plugin.json`): 3DHeat works their map sides out
+  itself; converting them again adds the columns.
+
 ## 1.5.1
 
 - The source of the release matches its programs: 1.5.0's tag was made before `plugin.json` and the

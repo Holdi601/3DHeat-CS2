@@ -92,6 +92,8 @@ string. Numeric columns are null where a row has no value.
 | `state_utility` | int16 | grenades carried at the time (from `inventory`); every row naming a player |
 | `state_weapon` | string | the weapon in hand at the time (on a `death`, the victim's own, where `weapon` is the killer's); every row naming a player |
 | `earn_round_cs2` | int16 | what the round paid: on `round_end` the win reward or the loss bonus (with the planting side's bonus), on `plant` and `defuse` the player's 300 |
+| `mapSide` | int8 | which end of the map the row's side plays this round: `1` or `2`, the same end in every round and every match of a map; `0` where the row has neither a side nor a team (since 1.6.0). Found by the [map side rule](https://github.com/Holdi601/3DHeat/blob/main/docs/map-side.md) round by round, from where the CT and the T players first stand in the round (their first `position` row; grenades and other events do not count). Side 1 is the end that lies south (or west, where the two spawns lie east and west) as 3DHeat draws the map. The CT end of a map does not move, so `CT` keeps one `mapSide` over a whole match and a team (`team`) changes it with its side at half time and in overtime. A row of no side but of a team (a grenade in flight) gets the side its team plays that round |
+| `mapSideFrom` | string | how `mapSide` was found: `spawn` (from the round's spawns, every row with a side or a team) or `unknown` (`mapSide` 0) |
 
 ## Events
 
@@ -187,7 +189,7 @@ instructions under the key **`heat3d`**, a JSON object:
 | `columns.x` / `y` / `z` | the position columns |
 | `columns.time`, `timeUnit` | `time`, in seconds |
 | `columns.personId` | the player is the person |
-| `columns.teamId` | the side is the group (so T and CT, not the team names, colour the groups) |
+| `columns.teamId` | the side is the group (so T and CT, not the team names, colour the groups); `mapSide` (in `extra`) says which end of the map each group plays |
 | `columns.sessionId` | each round (`roundId`) is a session |
 | `columns.lookMode` and `dirX`-`dirZ` | the look direction is a vector in those columns |
 | `columns.extra` | the columns to keep as filters, in order of usefulness |

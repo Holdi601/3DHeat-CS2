@@ -282,6 +282,8 @@ Read from a conversion of the tests' synthetic demo. What each column means:
 | `state_utility` | int16 |
 | `state_weapon` | dictionary<values=string, indices=int32, ordered=0> |
 | `earn_round_cs2` | int16 |
+| `mapSide` | int8 |
+| `mapSideFrom` | dictionary<values=string, indices=int32, ordered=0> |
 
 ### `<match>.events.parquet` (role `events`)
 
