@@ -1,11 +1,5 @@
 # Changelog
 
-## Unreleased
-
-- `plugin.json`: the manifest 3DHeat's Games page reads to know what this tool does, which games it is
-  for and how to call it. The release archive carries it and the tool's icon (`icon-64.png`) beside the
-  program.
-
 ## 1.5.0
 
 - A new sidecar, `<match>.view.parquet` (role `view`), for the viewer's "Suspicious play" check: every tick (64 a
@@ -36,6 +30,9 @@
   outdated: when every output is newer than the game files it was made from it counts as current
   (`"untracked": true` in `status --json`, not recorded), otherwise outdated. A game file rewritten
   within the same second as its record is compared by its content.
+- `plugin.json`: the manifest 3DHeat's Games page reads to know what this tool does, which games it is
+  for and how to call it. The release archive carries it and the tool's icon (`icon-64.png`) beside the
+  program.
 
 ## 1.4.0
 
