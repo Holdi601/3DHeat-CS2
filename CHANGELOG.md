@@ -32,6 +32,10 @@
   and replaces nothing. `extract --content` and `extract content:<id>` extract the catalogue or the model pack.
 - The Source2Viewer check names the version found and says when it is older than 21.1, which the maps the
   game rebuilt since November 2026 (`de_cbble`) need.
+- Maps extracted before the extract record (`.heat3d-extract.json`) existed are no longer all called
+  outdated: when every output is newer than the game files it was made from it counts as current
+  (`"untracked": true` in `status --json`, not recorded), otherwise outdated. A game file rewritten
+  within the same second as its record is compared by its content.
 
 ## 1.4.0
 
