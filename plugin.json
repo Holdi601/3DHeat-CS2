@@ -1,0 +1,121 @@
+{
+  "format": "3dheat-plugin",
+  "version": 1,
+  "id": "cs2",
+  "name": "Counter-Strike 2",
+  "kind": "game",
+  "what": "Your demos round by round, on the maps of your install",
+  "games": [
+    {
+      "id": "cs2",
+      "name": "Counter-Strike 2"
+    }
+  ],
+  "platforms": [
+    "windows-x64",
+    "linux-x64"
+  ],
+  "icon": "icon-64.png",
+  "programs": [
+    {
+      "id": "heat3d-cs2",
+      "repo": "Holdi601/3DHeat-CS2",
+      "verbs": {
+        "check": [
+          "--check",
+          "--json"
+        ],
+        "status": [
+          "status",
+          "--json"
+        ],
+        "extract": [
+          "extract",
+          "{maps}",
+          "--progress-json"
+        ],
+        "convert": [
+          "convert",
+          "{input}",
+          "-o",
+          "{out}"
+        ],
+        "info": [
+          "info",
+          "--json",
+          "{input}"
+        ],
+        "catalog": [
+          "heat3d_cs2",
+          "catalog"
+        ],
+        "models": [
+          "heat3d_cs2",
+          "models"
+        ]
+      }
+    }
+  ],
+  "capabilities": {
+    "maps": {
+      "program": "heat3d-cs2"
+    },
+    "replays": {
+      "program": "heat3d-cs2"
+    },
+    "catalogue": {
+      "program": "heat3d-cs2",
+      "verb": "catalog"
+    },
+    "models": {
+      "program": "heat3d-cs2",
+      "verb": "models"
+    }
+  },
+  "replays": [
+    {
+      "game": "cs2",
+      "format": "dem",
+      "patterns": [
+        "*.dem"
+      ],
+      "folders": [
+        "{steam:Counter-Strike Global Offensive}/game/csgo/replays",
+        "{steam:Counter-Strike Global Offensive}/game/csgo"
+      ],
+      "converter": {
+        "names": [
+          "heat3d_cs2",
+          "heat3d-cs2",
+          "heat3d-cs2-demo",
+          "cs2-demo"
+        ],
+        "output": "3dheat"
+      }
+    }
+  ],
+  "newContent": {
+    "verb": "status",
+    "everyHours": 6,
+    "whileGameClosed": true,
+    "autoExtract": [
+      "new"
+    ]
+  },
+  "requirements": [
+    {
+      "id": "game",
+      "label": "The game installed on this computer",
+      "auto": false
+    }
+  ],
+  "detect": {
+    "steam": [
+      "Counter-Strike Global Offensive"
+    ],
+    "processes": [
+      "cs2.exe",
+      "cs2"
+    ]
+  }
+}
