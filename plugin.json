@@ -90,7 +90,8 @@
           "heat3d-cs2-demo",
           "cs2-demo"
         ],
-        "output": "3dheat"
+        "output": "3dheat",
+        "currentFrom": "1.5.0"
       }
     }
   ],

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.1
+
+- The source of the release matches its programs: 1.5.0's tag was made before `plugin.json` and the
+  shared app's sync went in, though its archives carry both. Nothing else changed.
+- Matches converted by 1.5.0 stay current (`currentFrom` in `plugin.json`): 3DHeat does not convert them
+  again.
+
 ## 1.5.0
 
 - A new sidecar, `<match>.view.parquet` (role `view`), for the viewer's "Suspicious play" check: every tick (64 a
