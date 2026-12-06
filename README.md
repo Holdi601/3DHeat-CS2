@@ -389,11 +389,24 @@ fire rate, armour penetration, speed), and each agent with its side and unit.
 The viewer names and sorts what a demo holds with it.
 
 `models` exports each agent's third-person body and each weapon's world model
-through Source2Viewer, simplified to three levels of detail, one `.glb` each,
-with `model-pack.json`; an agent's hit capsules are grouped into the game's hit
-groups (head, chest, stomach, arms, legs). Every weapon and item lies like
-the guns: long side forward, business end (muzzle, blade tip, needle) in
-front, top up. The viewer draws them in place of its built-in figures.
+through Source2Viewer, one `.glb` each, with `model-pack.json`; an agent's hit
+capsules are grouped into the game's hit groups (head, chest, stomach, arms,
+legs). Every weapon and item lies like the guns: long side forward, business
+end (muzzle, blade tip, needle) in front, top up. The viewer draws them in
+place of its built-in figures.
+
+Levels of detail: the full level (`lod0`) is the model as the game draws it,
+whole and never simplified - the meshes of the model's default mesh groups
+(an agent's third-person body and gloves, not the first-person arms or the
+defuse kit it shows only while carrying one; a gun's `body_hd`, not its
+`body_legacy`) at the model's finest level. The coarse and far levels (`lod1`,
+`lod2`) are the model's own coarser levels where it has them; the agents and
+weapons have none today, so those two are simplified from the full level (an
+agent to about 4,000 and 1,000 triangles, a weapon to about 4,000 and 2,000,
+never more than half the level before and never under 600 where the level
+before has more). A part over 65,000 vertices is split into `hull`, `hull.2`,
+... so each fits the viewer's 16-bit indices. Each level's node says where it
+came from (`sourceLod`, `simplified`).
 
 Both need a Source2Viewer build that reads the installed game's
 `weapons.vdata` (21.1 reads the current one). With an older build, `catalog`

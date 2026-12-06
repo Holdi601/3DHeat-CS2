@@ -52,10 +52,11 @@ def test_levels_of_detail_within_budget():
 
 
 def test_weapon_keeps_one_of_two_bodies():
+    # Without the model's mesh groups: the body the game draws by default (`body_hd`), not the legacy one too.
     tri = (np.array([[0.0, 0, 0], [0, 1, 0], [0, 0, 1]]), np.array([[0, 1, 2]]))
     meshes = [("w.body_legacy", *tri), ("w.body_legacy", *tri), ("w.body_hd", *tri)]
-    assert len(unit_parts("weapon", meshes)["hull"][1]) == 2
-    assert len(unit_parts("weapon", [("w.body_hd", *tri)])["hull"][1]) == 1
+    assert len(unit_parts("weapon", meshes)["hull"][1]) == 1
+    assert len(unit_parts("weapon", [("w.body_legacy", *tri)] * 2)["hull"][1]) == 2
 
 
 def _blade(tip_axis: int, tip: float, edge_axis: int, edge: float):

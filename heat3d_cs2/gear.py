@@ -4,8 +4,12 @@ CS2's catalogue and model pack, from the user's own installation.
 - `catalog`: every weapon, grenade and piece of equipment (`scripts/weapons.vdata`: class, price, damage, magazine,
   fire rate, armour penetration, speed; names from `scripts/items/items_game.txt` and the English localisation) and
   every agent (the player models), with their side.
-- `models`: the agents' third-person bodies and the weapons' world models, exported by Source2Viewer's command line
-  and simplified to the viewer's budget, one `.glb` each, with `model-pack.json`.
+- `models`: the agents' third-person bodies and the weapons' world models, exported by Source2Viewer's command line,
+  one `.glb` each, with `model-pack.json`. What is drawn is what the game draws by default: the model's meshes in its
+  default mesh groups (`m_nDefaultMeshGroupMask`: an agent's third-person body and gloves, not the first-person arms
+  or the defuse kit it shows only while carrying one; a gun's `body_hd`, not its `body_legacy`), at the model's
+  finest level of detail, whole. The game's own coarser levels (`m_refLODGroupMasks`) are the pack's coarse and far
+  levels; only where the model has none (no agent or weapon has today) is a level simplified.
 
 Source2Viewer writes glTF in metres, Y up, the game's X (forward) as glTF Z and the game's Y (left) as glTF X; the
 viewer's figure frame is x forward, y up, z right: (z, y, -x) of the glTF, a rotation, so the winding stays.
@@ -365,6 +369,84 @@ def export_glb(tool: Path, pak: Path, inner: str, tmp: Path) -> Path:
 _SKIP_AGENT = re.compile(r"firstperson|defusekit|_arms$|viewmodel", re.I)
 
 
+def _kv3_list(text: str, key: str) -> list[str]:
+    m = re.search(rf"\b{key} =\s*\[([^\]]*)\]", text)
+    return re.findall(r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?", m.group(1)) if m else []
+
+
+def parse_model_blocks(text: str) -> dict | None:
+    """
+    What a model draws by default, from its compiled DATA and CTRL blocks as Source2Viewer prints them (`-b DATA,CTRL`):
+    {"meshes": [{name, index, groups, lods}], "default": mask, "levels": n}. A mesh is drawn when its mesh-group mask
+    (`m_refMeshGroupMasks`) shares a bit with `m_nDefaultMeshGroupMask`, and at level of detail k when its LOD mask
+    (`m_refLODGroupMasks`) has bit k; the model has one level per `m_lodGroupSwitchDistances` entry (one without them).
+    None where the blocks do not name every mesh (meshes kept in separate files).
+    """
+    names = {int(i): n for n, i in re.findall(r'm_Name = "([^"]*)"\s+m_nMeshIndex = (\d+)', text)}
+    groups = [int(x) for x in _kv3_list(text, "m_refMeshGroupMasks")]
+    lods = [int(x) for x in _kv3_list(text, "m_refLODGroupMasks")]
+    m = re.search(r"m_nDefaultMeshGroupMask = (\d+)", text)
+    if not groups or m is None or any(i not in names for i in range(len(groups))):
+        return None
+    levels = max(1, len(_kv3_list(text, "m_lodGroupSwitchDistances")))
+    meshes = [{"name": names[i], "index": i, "groups": g, "lods": lods[i] if i < len(lods) else 0xFF}
+              for i, g in enumerate(groups)]
+    return {"meshes": meshes, "default": int(m.group(1)), "levels": levels}
+
+
+def model_info(tool: Path, pak: Path, inner: str) -> dict | None:
+    """`parse_model_blocks` of a model in the package (None where Source2Viewer cannot print its blocks)."""
+    try:
+        run = subprocess.run([str(tool), "-i", str(pak), "-f", inner, "-b", "DATA,CTRL"], capture_output=True,
+                             text=True, encoding="utf-8", errors="replace", timeout=300)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return parse_model_blocks(run.stdout or "")
+
+
+#: A gun's two builds: `body_hd` (what the game draws by default) and `body_legacy` (an older build of the gun, drawn
+#: for some finishes).
+HD, LEGACY = "body_hd", "body_legacy"
+
+
+def _mesh_name(n: str) -> str:
+    """A glTF mesh's model mesh name: Source2Viewer names them `<model>.<mesh>`."""
+    return n.split(".", 1)[1] if "." in n else n
+
+
+def game_levels(kind: str, meshes: list, info: dict | None, cls: str = "", model: str = "") -> list[tuple[str, dict]]:
+    """
+    The model's own levels of detail as [(source, parts)] in the figure frame, finest first: each level the meshes
+    the game draws by default at that level (`parse_model_blocks`). A gun's `body_legacy` is not one of them: it is
+    another build of the gun (for some finishes, with its own shape), not drawn by default nor by distance. Without
+    `info`, one level from `unit_parts`.
+    """
+    if info is None:
+        parts = unit_parts(kind, meshes, cls, model)
+        return [("lod0", parts)] if parts else []
+    by_name = {m["name"]: m for m in info["meshes"]}
+    shown = {n for n, m in by_name.items() if m["groups"] & info["default"]}
+    levels: list[tuple[str, list]] = []
+    for k in range(info["levels"]):
+        keep = [(v, f) for n, v, f in meshes if _mesh_name(n) in shown and by_name[_mesh_name(n)]["lods"] >> k & 1]
+        if keep:
+            levels.append((f"lod{k}", keep))
+    out: list[tuple[str, dict]] = []
+    lift = None
+    for src, keep in levels:
+        v, f = merge(keep)
+        if not len(f):
+            continue
+        v = to_frame(v)
+        if kind == "person":
+            lift = float(v[:, 1].min()) if lift is None else lift  # stands on its feet (the finest level's)
+            v[:, 1] -= lift
+        elif (turn := item_turn(cls, model)) is not None:
+            v = v @ turn.T
+        out.append((src, {"hull": (v, f)}))
+    return out
+
+
 #: CS2's hit groups, as the demos' damage events name them, and how a hit capsule is put in one: by where its
 #: centre is, as a share of the model's height (y) and off the middle (z, metres; negative = the model's left).
 HIT_GROUPS = ("head", "chest", "stomach", "left_arm", "right_arm", "left_leg", "right_leg")
@@ -422,10 +504,10 @@ def unit_parts(kind: str, meshes: list, cls: str = "", model: str = "") -> dict:
     if kind == "person":
         keep = [(v, f) for n, v, f in meshes if not _SKIP_AGENT.search(n.rsplit(".", 1)[-1])]
     else:
-        # A weapon's world model: everything, but one body where it has two of the same shape (`body_legacy` and
-        # `body_hd`; the legacy one is nearer the triangle budget); the viewer's frame puts the barrel along x.
+        # A weapon's world model: everything, but one body where it has two of the same shape (`body_hd`, the one
+        # the game draws by default, and `body_legacy`); the viewer's frame puts the barrel along x.
         groups = {n.rsplit(".", 1)[-1] for n, _, _ in meshes}
-        drop = "body_hd" if {"body_hd", "body_legacy"} <= groups else None
+        drop = LEGACY if {HD, LEGACY} <= groups else None
         keep = [(v, f) for n, v, f in meshes if n.rsplit(".", 1)[-1] != drop]
     v, f = merge(keep)
     if not len(f):
@@ -494,14 +576,15 @@ def run_models(game: str | None, out: str | None, s2v: str | None, only: list[st
                 continue
             try:
                 glb = export_glb(tool, csgo / "pak01_dir.vpk", inner, tmp)
-                parts = unit_parts(it["kind"], _read_glb(glb), it["class"], inner)
+                info = model_info(tool, csgo / "pak01_dir.vpk", inner)
+                levels = game_levels(it["kind"], _read_glb(glb), info, it["class"], inner)
                 phys = glb.with_name(glb.stem + "_physics.glb")
                 dm = hit_regions(_read_glb(phys)) if it["kind"] == "person" and phys.is_file() else None
                 for f in tmp.iterdir():
                     if f.is_file():
                         f.unlink()
                 domain = "person" if it["kind"] == "person" else "item"
-                e = pack.add(uid, parts, domain, it["class"], key=it["key"], fingerprint=fp, dm=dm,
+                e = pack.add(uid, {}, domain, it["class"], key=it["key"], fingerprint=fp, dm=dm, levels=levels,
                              extra={"name": it["name"], "nation": it["nation"], "model": inner})
                 done += 1
                 print(f"  {uid}: {e['tris']} tris, {e['height']} m tall, {e['length']} m long, {e['dm']} hit groups", flush=True)

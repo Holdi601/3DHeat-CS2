@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.7.0
+
+- `models`: the agents and weapons as the game draws them. The full level of detail is the model's finest level
+  whole - no longer simplified to 8,000 (agents) or 3,000 (weapons) triangles: an agent now has its 16,000 to
+  30,000 triangles, a rifle about 26,000.
+- What is drawn is read from the model's default mesh groups (`m_nDefaultMeshGroupMask`, through Source2Viewer's
+  `-b DATA,CTRL`): an agent's third-person body and gloves (not the first-person arms, nor the defuse kit it shows
+  only while carrying one), a gun's `body_hd` - before, the guns were drawn from their older `body_legacy` build.
+- The coarse and far levels are the model's own coarser levels (`m_refLODGroupMasks`) where it has them; the agents
+  and weapons have none, so they are simplified from the full level, gently first (an agent to about 4,000 and
+  1,000 triangles, a weapon to about 4,000 and 2,000; the far level not under 600 triangles where the level before
+  has more, never more than the level before).
+- A part over 65,000 vertices is split into `hull`, `hull.2`, ... instead of simplified until it fits; each level's
+  node carries `sourceLod` and `simplified`, the index `lodSources` and `simplified`.
+- The pack is bigger: about 0.45 to 0.6 MB per agent and up to 0.5 MB per weapon (before 0.3 and 0.06 MB). Run
+  `models` again to rewrite a pack made by an older version (it does so by itself: the version is part of each
+  unit's source).
+
 ## 1.6.0
 
 - Every row says which side of the map its team plays (`mapSide` 1 / 2, `mapSideFrom`), per round as the teams
