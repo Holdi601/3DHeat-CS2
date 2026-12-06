@@ -357,9 +357,11 @@ def item_turn(cls: str, model: str = "") -> np.ndarray | None:
     return TURN_BY_MODEL.get(stem, TURN_BY_CLASS.get(cls))
 
 
-def export_glb(tool: Path, pak: Path, inner: str, tmp: Path) -> Path:
+def export_glb(tool: Path, pak: Path, inner: str, tmp: Path, materials: bool = True) -> Path:
+    """The model as Source2Viewer's glTF; with `materials`, its textures as PNGs beside it (s2tex reads them)."""
     out = tmp / (Path(inner).stem + ".glb")
-    run = subprocess.run([str(tool), "-i", str(pak), "-d", "-f", inner, "--gltf_export_format", "glb", "-o", str(out)],
+    more = ["--gltf_export_materials"] if materials else []
+    run = subprocess.run([str(tool), "-i", str(pak), "-d", "-f", inner, "--gltf_export_format", "glb", *more, "-o", str(out)],
                          capture_output=True, text=True, timeout=600, cwd=tmp)
     if not out.is_file():
         raise RuntimeError(f"not exported: {(run.stdout + run.stderr).strip().splitlines()[-1:]}")
@@ -414,7 +416,8 @@ def _mesh_name(n: str) -> str:
     return n.split(".", 1)[1] if "." in n else n
 
 
-def game_levels(kind: str, meshes: list, info: dict | None, cls: str = "", model: str = "") -> list[tuple[str, dict]]:
+def game_levels(kind: str, meshes: list, info: dict | None, cls: str = "", model: str = "",
+                frame: dict | None = None) -> list[tuple[str, dict]]:
     """
     The model's own levels of detail as [(source, parts)] in the figure frame, finest first: each level the meshes
     the game draws by default at that level (`parse_model_blocks`). A gun's `body_legacy` is not one of them: it is
@@ -423,7 +426,7 @@ def game_levels(kind: str, meshes: list, info: dict | None, cls: str = "", model
     """
     by_name = {m["name"]: m for m in (info or {}).get("meshes", [])}
     if info is None or not any(_mesh_name(n) in by_name for n, _, _ in meshes):
-        parts = unit_parts(kind, meshes, cls, model)
+        parts = unit_parts(kind, meshes, cls, model, frame)
         return [("lod0", parts)] if parts else []
     shown = {n for n, m in by_name.items() if m["groups"] & info["default"]}
     levels: list[tuple[str, list]] = []
@@ -440,11 +443,23 @@ def game_levels(kind: str, meshes: list, info: dict | None, cls: str = "", model
         v = to_frame(v)
         if kind == "person":
             lift = float(v[:, 1].min()) if lift is None else lift  # stands on its feet (the finest level's)
-            v[:, 1] -= lift
-        elif (turn := item_turn(cls, model)) is not None:
-            v = v @ turn.T
-        out.append((src, {"hull": (v, f)}))
+        out.append((src, {"hull": (_placed(v, kind, cls, model, lift), f)}))
+        if frame is not None and "fn" not in frame:
+            # The same placing for the materials (s2tex.Painter), from Source2Viewer's frame; only the finest
+            # level's meshes are painted from.
+            frame["fn"] = lambda g, lift=lift: _placed(to_frame(g), kind, cls, model, lift)
+            frame["keep"] = lambda n, keep={_mesh_name(n) for n, _, _ in meshes if _mesh_name(n) in shown and by_name[_mesh_name(n)]["lods"] & 1}: _mesh_name(n) in keep
     return out
+
+
+def _placed(v: np.ndarray, kind: str, cls: str, model: str, lift: float | None) -> np.ndarray:
+    """Figure-frame positions stood on the feet (a person, by `lift`) or laid like the guns (an item)."""
+    v = np.array(v, np.float64)
+    if kind == "person":
+        v[:, 1] -= lift or 0.0
+    elif (turn := item_turn(cls, model)) is not None:
+        v = v @ turn.T
+    return v
 
 
 #: CS2's hit groups, as the demos' damage events name them, and how a hit capsule is put in one: by where its
@@ -500,7 +515,7 @@ def hit_regions(meshes: list) -> list:
     return out
 
 
-def unit_parts(kind: str, meshes: list, cls: str = "", model: str = "") -> dict:
+def unit_parts(kind: str, meshes: list, cls: str = "", model: str = "", frame: dict | None = None) -> dict:
     if kind == "person":
         keep = [(v, f) for n, v, f in meshes if not _SKIP_AGENT.search(n.rsplit(".", 1)[-1])]
     else:
@@ -513,11 +528,10 @@ def unit_parts(kind: str, meshes: list, cls: str = "", model: str = "") -> dict:
     if not len(f):
         return {}
     v = to_frame(v)
-    if kind == "person":
-        v[:, 1] -= v[:, 1].min()  # stands on its feet
-    elif (turn := item_turn(cls, model)) is not None:
-        v = v @ turn.T
-    return {"hull": (v, f)}
+    lift = float(v[:, 1].min()) if kind == "person" else None  # stands on its feet
+    if frame is not None:
+        frame["fn"] = lambda g: _placed(to_frame(g), kind, cls, model, lift)
+    return {"hull": (_placed(v, kind, cls, model, lift), f)}
 
 
 def run_catalog(game: str | None, out: str | None, s2v: str | None, vdata: str | None = None) -> int:
@@ -542,6 +556,25 @@ def run_catalog(game: str | None, out: str | None, s2v: str | None, vdata: str |
         kinds[it["kind"]] = kinds.get(it["kind"], 0) + 1
     print(f"catalogue: {len(items)} items {kinds} -> {folder / 'catalog.json'}")
     return 0
+
+
+def _painter(path: Path, tmp: Path, frame: dict):
+    """The model's materials (s2tex) for the pack writer, or None where the export has none."""
+    from . import glb as glbfile
+    from . import s2tex
+
+    if "fn" not in frame:
+        return None
+    try:
+        doc, blob = glbfile.read(path)
+        if not doc.get("materials"):
+            return None
+        painter = s2tex.Painter(s2tex.Images(tmp, s2tex.MODEL_SIDE))
+        painter.add_glb(doc, blob, frame["fn"], frame.get("keep"))
+        return None if painter.empty else painter
+    except Exception as ex:  # noqa: BLE001 - a model whose materials do not read is still written, in one colour
+        print(f"    materials not read: {ex}", flush=True)
+        return None
 
 
 def run_models(game: str | None, out: str | None, s2v: str | None, only: list[str] | None, force: bool) -> int:
@@ -577,7 +610,9 @@ def run_models(game: str | None, out: str | None, s2v: str | None, only: list[st
             try:
                 glb = export_glb(tool, csgo / "pak01_dir.vpk", inner, tmp)
                 info = model_info(tool, csgo / "pak01_dir.vpk", inner)
-                levels = game_levels(it["kind"], _read_glb(glb), info, it["class"], inner)
+                frame: dict = {}
+                levels = game_levels(it["kind"], _read_glb(glb), info, it["class"], inner, frame)
+                painter = _painter(glb, tmp, frame)
                 phys = glb.with_name(glb.stem + "_physics.glb")
                 dm = hit_regions(_read_glb(phys)) if it["kind"] == "person" and phys.is_file() else None
                 for f in tmp.iterdir():
@@ -585,7 +620,7 @@ def run_models(game: str | None, out: str | None, s2v: str | None, only: list[st
                         f.unlink()
                 domain = "person" if it["kind"] == "person" else "item"
                 e = pack.add(uid, {}, domain, it["class"], key=it["key"], fingerprint=fp, dm=dm, levels=levels,
-                             extra={"name": it["name"], "nation": it["nation"], "model": inner})
+                             extra={"name": it["name"], "nation": it["nation"], "model": inner}, painter=painter)
                 done += 1
                 print(f"  {uid}: {e['tris']} tris, {e['height']} m tall, {e['length']} m long, {e['dm']} hit groups", flush=True)
             except Exception as ex:  # noqa: BLE001

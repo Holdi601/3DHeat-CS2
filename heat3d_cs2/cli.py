@@ -173,7 +173,8 @@ def _view(args) -> int:
 def _map(args) -> int:
     from .mapexport import export_map
 
-    out = export_map(args.name, args.out, game=args.game, source2viewer=args.source2viewer)
+    out = export_map(args.name, args.out, game=args.game, source2viewer=args.source2viewer,
+                     textures=not args.collision_only)
     print(out)
     return 0
 
@@ -266,11 +267,14 @@ def main(argv: list[str] | None = None) -> int:
     w.add_argument("--levels", help="the levels folder with the maps' .glb (as for `demos`); without a match's map, the "
                                     "line-of-sight columns stay empty")
     w.set_defaults(run=_view)
-    m = sub.add_parser("map", help="a map's collision geometry -> .glb in the demos' frame")
+    m = sub.add_parser("map", help="a map as the game draws it, in its textures (its collision mesh beside, for the "
+                                   "wallbang trace) -> .glb in the demos' frame")
     m.add_argument("name", help="the map's name (like de_x) or the path to its .vpk")
     m.add_argument("-o", "--out", required=True, help=".glb to write")
     m.add_argument("--game", help="the CS2 install folder, when Steam does not know it")
     m.add_argument("--source2viewer", help="Source2Viewer-CLI executable, when it is not on PATH")
+    m.add_argument("--collision-only", action="store_true",
+                   help="only the collision mesh, untextured (the level as tools before 1.8.0 wrote it; small and quick)")
     m.set_defaults(run=_map)
     y = sub.add_parser("layouts", help="a map's bomb sites, buy zones, hostage spots and spawns -> <map>.layouts.json")
     y.add_argument("names", nargs="+", help="maps by name (like de_x) or .vpk path; `all` for every map with a .glb in the output folder")

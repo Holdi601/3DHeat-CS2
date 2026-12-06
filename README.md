@@ -347,9 +347,12 @@ is about a tenth (props 8%, packets without the bulk 2%, events, strings).
 
 ## The map
 
-`map` exports the world's collision mesh - what players stand on and hide
-behind, without the decoration - from the map's `.vpk` in the installed
-game, using Source2Viewer's command line
+`map` exports the map as the game draws it - the world's render meshes in
+their base colour textures, foliage and fences cut out by their alpha, glass
+see-through - and, in a second glTF scene named `collision`, the world's
+collision mesh (what players stand on and hide behind, used by the wallbang
+trace; `--collision-only` writes that alone). It reads the map's `.vpk` and the
+game's shared materials in the installed game, using Source2Viewer's command line
 ([ValveResourceFormat](https://github.com/ValveResourceFormat/ValveResourceFormat),
 MIT licensed; download the CLI build, then put it on `PATH`, set
 `HEAT3D_SOURCE2VIEWER` or pass `--source2viewer`). Clip brushes and the sky
@@ -392,8 +395,10 @@ The viewer names and sorts what a demo holds with it.
 through Source2Viewer, one `.glb` each, with `model-pack.json`; an agent's hit
 capsules are grouped into the game's hit groups (head, chest, stomach, arms,
 legs). Every weapon and item lies like the guns: long side forward, business
-end (muzzle, blade tip, needle) in front, top up. The viewer draws them in
-place of its built-in figures.
+end (muzzle, blade tip, needle) in front, top up. Since 1.8.0 every model is
+in its materials: one primitive per material with its base colour texture (up
+to 1024 px, the same image on every level of detail) and the material's colour
+as `COLOR_0`. The viewer draws them in place of its built-in figures.
 
 Levels of detail: the full level (`lod0`) is the model as the game draws it,
 whole and never simplified - the meshes of the model's default mesh groups

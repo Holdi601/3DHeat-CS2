@@ -286,7 +286,8 @@ def load(path: str | Path) -> Level:
     doc, blob = glb.read(path)
     tris, surface, passes, names = [], [], [], []
     index: dict[str, int] = {}
-    for name, positions, triangles in glb.meshes(doc, blob):
+    # Since 1.8.0 a level is the world as drawn, the collision mesh in its own scene: the trace wants the latter.
+    for name, positions, triangles in glb.meshes(doc, blob, scene=glb.scene_named(doc, "collision")):
         kind, _, what = name.partition(":")
         if kind not in ("ground", "structure") or not len(triangles):
             continue

@@ -5,9 +5,48 @@ nav_order: 11
 
 # Map export (`map`)
 
-`python -m heat3d_cs2 map <map> -o <file.glb>` writes a CS2 map as level
-geometry: the world's **collision mesh**, in the frame and units the
-[heatmap tables](output-table.md) are drawn in. Code:
+`python -m heat3d_cs2 map <map> -o <file.glb>` writes a CS2 map as a level
+in the frame and units the [heatmap tables](output-table.md) are drawn in:
+since 1.8.0 the world **as the game draws it, in its textures** (the glTF's
+first scene, which the viewer draws), and the world's **collision mesh** in a
+second scene named `collision` (what the wallbang trace reads).
+`--collision-only` writes the collision mesh alone, as before 1.8.0.
+
+## The textured world (since 1.8.0)
+
+Source2Viewer exports `maps/<map>/world.vwrld_c` with `--gltf_export_materials`
+and `--game <CS2>\game\csgo\gameinfo.gi` (the shared materials are in the
+game's `pak01`): the render meshes, every texture as a PNG, and each material's
+own parameters in the glTF material's `extras.vmat`. From those
+([`heat3d_cs2/s2tex.py`](https://github.com/Holdi601/3DHeat-CS2/blob/main/heat3d_cs2/s2tex.py)):
+
+- **Base colour**: the material's colour texture (`g_tColor`, else `g_tColor1`,
+  `g_tColorA`, `g_tLayer1Color`) times its tint `g_vColorTint` (through
+  `g_tTintMask` where the material has `F_TINT_MASK`), shrunk to at most
+  512 px, JPEG quality 85 - PNG where alpha is cut out - and stored once.
+- **Alpha**: `F_ALPHA_TEST` with alpha in the texture is glTF `MASK` at
+  `g_flAlphaTestReference`; translucent materials with alpha `MASK` at one
+  half; glass `BLEND` (`extras.kind: "glass"`). Decals (`F_OVERLAY`,
+  static overlays) are `MASK`, lifted 1/2 unit off their surface; decals
+  the map tints per placement are left out.
+- **Painted layers** (`F_LAYERS`, a second colour `g_tLayer2Color` blended by
+  vertex paint): each triangle in the layer that wins at its corners, each
+  layer its own texture; the blend itself in the vertex colour.
+- **Left out**: tool brushes (`materials/tools/`), the sky, effects
+  (`csgo_effects`), the black void.
+- Every primitive carries `COLOR_0` (sRGB, unsigned bytes): the material's
+  average colour, times the colour painted per vertex - what a far or
+  untextured draw shows.
+- Parts are `ground:<material>` / `structure:<material>` by the triangle's
+  normal, as for the collision mesh; water `water:<material>`; cut-out
+  materials are always structure.
+- Over 5 million triangles, the biggest props (more than 20,000 triangles,
+  not painted terrain) lose the same share: foliage whole cards at a time,
+  solid props by quadric simplification with their texture positions taken
+  from the nearest original triangle.
+- The asset's `extras.heat3dLevelFormat` is 2.
+
+## The collision mesh Code:
 [`heat3d_cs2/mapexport.py`](https://github.com/Holdi601/3DHeat-CS2/blob/main/heat3d_cs2/mapexport.py),
 [`heat3d_cs2/glb.py`](https://github.com/Holdi601/3DHeat-CS2/blob/main/heat3d_cs2/glb.py).
 Options and messages: [Commands](commands.md#map---a-maps-geometry-as-glb).

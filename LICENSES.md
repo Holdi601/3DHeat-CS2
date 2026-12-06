@@ -20,6 +20,7 @@ counts, not this file.
 | demoparser2 | MIT | Reading the demos |
 | pyarrow | Apache-2.0 | Writing Parquet |
 | pandas, numpy | BSD-3-Clause | |
+| Pillow | MIT-CMU (HPND) | Shrinking and encoding the base-colour textures |
 | pytest | MIT | Development only |
 
 All permissive. The map export runs **Source2Viewer's command line**

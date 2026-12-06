@@ -208,28 +208,98 @@ def parts_from(meshes: list[tuple]) -> list[tuple[str, np.ndarray, np.ndarray]]:
     return parts
 
 
-def export_map(name: str, out: str | Path, game: str | None = None, source2viewer: str | None = None) -> str:
+def _collision(tool: Path, vpk: Path, tmp: Path) -> list[tuple[str, np.ndarray, np.ndarray]]:
+    stem = vpk.stem
+    run = subprocess.run(
+        [str(tool), "-i", str(vpk), "-d", "-f", f"maps/{stem}/world_physics.vmdl_c", "--gltf_export_format", "glb", "-o", str(tmp)],
+        capture_output=True,
+        text=True,
+    )
+    # It writes the model (empty: the world has no render mesh of its own)
+    # and its physics beside it; the physics is the big one.
+    found = sorted(Path(tmp).rglob("*.glb"), key=lambda f: f.stat().st_size, reverse=True)
+    if run.returncode != 0 or not found:
+        raise RuntimeError(f"Source2Viewer did not export {stem}'s collision mesh:\n{run.stdout[-800:]}{run.stderr[-800:]}")
+    doc, blob = glb.read(found[0])
+    return parts_from(glb.meshes(doc, blob, extras=True))
+
+
+def gameinfo(vpk: Path) -> Path | None:
+    """The install's `game/csgo/gameinfo.gi` beside a map's .vpk, for the shared materials in `pak01`."""
+    for folder in vpk.parents:
+        if (folder / "gameinfo.gi").exists():
+            return folder / "gameinfo.gi"
+    return None
+
+
+#: The level's look: what `map` writes since 1.8.0 (the world as the game draws it, in its textures).
+LEVEL_FORMAT = 2
+#: The 3D skybox's nodes and the sky: drawn far away and small in the game, not part of the playable map.
+SKY_NODE = re.compile(r"skybox|sky_|_sky\b|3dsky", re.I)
+
+
+def _world(tool: Path, vpk: Path, tmp: Path):
+    """The map's world as the game draws it, by Source2Viewer with its materials and textures."""
+    stem = vpk.stem
+    args = [str(tool), "-i", str(vpk), "-d", "-f", f"maps/{stem}/world.vwrld_c", "--gltf_export_format", "glb",
+            "--gltf_export_materials", "-o", str(tmp)]
+    gi = gameinfo(vpk)
+    if gi is not None:
+        args[3:3] = ["--game", str(gi)]
+    run = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    found = [f for f in Path(tmp).rglob("world.glb")]
+    if run.returncode != 0 or not found:
+        raise RuntimeError(f"Source2Viewer did not export {stem}'s world:\n{run.stdout[-800:]}{run.stderr[-800:]}")
+    return found[0]
+
+
+def export_map(name: str, out: str | Path, game: str | None = None, source2viewer: str | None = None,
+               textures: bool = True) -> str:
+    """
+    The map as a level: the world as the game draws it, in its textures
+    (scene 0, what the viewer draws), and the collision mesh by surface in a
+    second scene named `collision` (what the wallbang trace reads). Without
+    `textures`, the collision mesh alone, as before 1.8.0.
+    """
+    from . import s2tex
+
     vpk = find_vpk(name, game)
     tool = find_source2viewer(source2viewer)
     stem = vpk.stem
     with tempfile.TemporaryDirectory() as tmp:
-        run = subprocess.run(
-            [str(tool), "-i", str(vpk), "-d", "-f", f"maps/{stem}/world_physics.vmdl_c", "--gltf_export_format", "glb", "-o", tmp],
-            capture_output=True,
-            text=True,
-        )
-        # It writes the model (empty: the world has no render mesh of its own)
-        # and its physics beside it; the physics is the big one.
-        found = sorted(Path(tmp).rglob("*.glb"), key=lambda f: f.stat().st_size, reverse=True)
-        if run.returncode != 0 or not found:
-            raise RuntimeError(f"Source2Viewer did not export {stem}'s collision mesh:\n{run.stdout[-800:]}{run.stderr[-800:]}")
-        doc, blob = glb.read(found[0])
-    parts = parts_from(glb.meshes(doc, blob, extras=True))
-    if not parts:
-        raise RuntimeError(f"{stem}'s collision mesh has nothing but clip brushes")
-    Path(out).parent.mkdir(parents=True, exist_ok=True)
-    glb.write(out, parts)
-    triangles = sum(len(t) for _, _, t in parts)
-    ground = sum(len(t) for n, _, t in parts if n.startswith("ground:"))
-    passing = sum(len(t) for n, _, t in parts if f":{PASS_BULLETS}:" in n)
-    return f"{out}: {stem}, {triangles:,} triangles ({ground:,} ground, {passing:,} bullets pass) in {len(parts)} parts"
+        parts = _collision(tool, vpk, Path(tmp) / "physics")
+        if not parts:
+            raise RuntimeError(f"{stem}'s collision mesh has nothing but clip brushes")
+        Path(out).parent.mkdir(parents=True, exist_ok=True)
+        if not textures:
+            glb.write(out, parts)
+            triangles = sum(len(t) for _, _, t in parts)
+            ground = sum(len(t) for n, _, t in parts if n.startswith("ground:"))
+            passing = sum(len(t) for n, _, t in parts if f":{PASS_BULLETS}:" in n)
+            return f"{out}: {stem}, {triangles:,} triangles ({ground:,} ground, {passing:,} bullets pass) in {len(parts)} parts"
+        world = _world(tool, vpk, Path(tmp) / "world")
+        doc, blob = glb.read(world)
+        images = s2tex.Images(Path(tmp) / "world", s2tex.LEVEL_SIDE)
+        stats: dict = {}
+        pieces, looks = s2tex.world_parts(doc, blob, images, GROUND, skip_node=SKY_NODE.search, stats=stats)
+        del doc, blob
+        pieces = s2tex.thin(pieces, looks, stats=stats)
+        w = s2tex.Writer("heat3d_cs2")
+        drawn = textured = 0
+        for (cls, key), piece in sorted(pieces.items()):
+            pos, tris, uv, col = piece.arrays()
+            look = looks[key]
+            mat = w.material(look, images)
+            w.part(f"{cls}:{look.name}", to_viewer(to_game(pos.astype(np.float64))), tris,
+                   uv if look.image is not None else None, col, mat)
+            drawn += len(tris)
+            textured += len(tris) if look.image is not None else 0
+        for pname, p, t in parts:
+            w.flat_part(pname, p, t, scene=1)
+        w.scenes[0]["name"] = "level"
+        w.scenes[1]["name"] = "collision"
+        w.write(out, extras={"heat3dLevelFormat": LEVEL_FORMAT})
+    size = sum(len(b) for b, _ in images.blobs)
+    failed = f", {len(images.failed)} textures not decoded" if images.failed else ""
+    return (f"{out}: {stem}, {drawn:,} triangles drawn ({textured:,} textured, {len(images.blobs)} images, "
+            f"{size / 1e6:.1f} MB), {sum(len(t) for _, _, t in parts):,} collision triangles{failed}")

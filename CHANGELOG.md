@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.8.0
+
+- `map`: the map as the game draws it, in its textures - the world's render meshes (walls, floors, props, foliage),
+  each material's base colour texture (its `g_tColor`, times its tint `g_vColorTint`, through its tint mask),
+  shrunk to 512 px, JPEG (PNG where alpha is cut out) and stored once however many materials use it. Fences,
+  grates and foliage are alpha-tested (glTF `MASK` at the material's cut-off), glass `BLEND`; decals lie a little
+  off their surface; two painted layers (a street under drifted sand) put each triangle in the layer that wins it.
+  Every primitive carries the material's colour as `COLOR_0` (sRGB). Tool brushes, the sky and effects are left
+  out. A map with more than 5 million triangles has its biggest props thinned (foliage by whole cards). The
+  collision mesh is kept as before in a second glTF scene named `collision`, which the wallbang trace reads; the
+  viewer draws the first. `--collision-only` writes the collision mesh alone, as before.
+- The levels are bigger: de_dust2 about 220 MB (before 35 MB), cs_office about 60 MB. Maps written by an older
+  version show as outdated in the app (`output_version` 1.8.0).
+- `models`: every agent and weapon in its materials: one primitive per material with its base colour texture (up
+  to 1024 px), the same image on all three levels of detail, and the material's colour as `COLOR_0`; a simplified
+  level takes each triangle's material and texture position from the nearest triangle of the full one.
+- Source2Viewer is run with `--gltf_export_materials` (and `--game`, for the shared materials); Pillow is a new
+  dependency.
+
 ## 1.7.0
 
 - `models`: the agents and weapons as the game draws them. The full level of detail is the model's finest level

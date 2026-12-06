@@ -69,10 +69,19 @@ def _local(node: dict) -> np.ndarray:
     return m
 
 
-def meshes(doc: dict, blob: bytes, extras: bool = False) -> list[tuple]:
+def scene_named(doc: dict, name: str) -> int | None:
+    """The index of the scene called `name`, or None."""
+    for i, s in enumerate(doc.get("scenes", [])):
+        if s.get("name") == name:
+            return i
+    return None
+
+
+def meshes(doc: dict, blob: bytes, extras: bool = False, scene: int | None = None) -> list[tuple]:
     """
-    Every mesh in the scene as (node name, world positions, triangles); with
-    `extras`, (node name, the node's extras, world positions, triangles).
+    Every mesh in the scene (the default one, or `scene`) as (node name, world
+    positions, triangles); with `extras`, (node name, the node's extras, world
+    positions, triangles).
     """
     out: list[tuple] = []
 
@@ -95,8 +104,8 @@ def meshes(doc: dict, blob: bytes, extras: bool = False) -> list[tuple]:
         for child in node.get("children", []):
             walk(child, world)
 
-    scene = doc.get("scenes", [{}])[doc.get("scene", 0)]
-    for root in scene.get("nodes", []):
+    chosen = doc.get("scenes", [{}])[doc.get("scene", 0) if scene is None else scene]
+    for root in chosen.get("nodes", []):
         walk(root, np.eye(4))
     return out
 
