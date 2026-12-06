@@ -419,12 +419,12 @@ def game_levels(kind: str, meshes: list, info: dict | None, cls: str = "", model
     The model's own levels of detail as [(source, parts)] in the figure frame, finest first: each level the meshes
     the game draws by default at that level (`parse_model_blocks`). A gun's `body_legacy` is not one of them: it is
     another build of the gun (for some finishes, with its own shape), not drawn by default nor by distance. Without
-    `info`, one level from `unit_parts`.
+    `info`, or where no exported mesh carries a name `info` knows, one level from `unit_parts`.
     """
-    if info is None:
+    by_name = {m["name"]: m for m in (info or {}).get("meshes", [])}
+    if info is None or not any(_mesh_name(n) in by_name for n, _, _ in meshes):
         parts = unit_parts(kind, meshes, cls, model)
         return [("lod0", parts)] if parts else []
-    by_name = {m["name"]: m for m in info["meshes"]}
     shown = {n for n, m in by_name.items() if m["groups"] & info["default"]}
     levels: list[tuple[str, list]] = []
     for k in range(info["levels"]):

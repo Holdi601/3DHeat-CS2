@@ -92,6 +92,9 @@ def test_game_levels_take_the_default_meshes_per_level():
                              .replace("m_lodGroupSwitchDistances = [ 0.0, 40.0 ]", "m_lodGroupSwitchDistances = [  ]"))
     gl = game_levels("weapon", [("w.body_hd", *body), ("w.body_legacy", *arms)], gun, "rifle")
     assert len(gl) == 1 and tris(gl[0][1]) == len(body[1])
+    # Exported meshes named otherwise than the blocks: the model is not lost, it is taken as `unit_parts` takes it.
+    gl = game_levels("weapon", [("w.mesh_a", *body)], gun, "rifle")
+    assert len(gl) == 1 and tris(gl[0][1]) == len(body[1])
 
 
 def _level(n: int) -> dict:
