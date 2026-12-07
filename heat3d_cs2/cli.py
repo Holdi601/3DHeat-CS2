@@ -44,10 +44,10 @@ def matches_in(paths: list[str]) -> dict[str, list[Path]]:
 
 
 def _version() -> str | None:
-    try:
-        return (Path(__file__).resolve().parents[1] / "VERSION").read_text(encoding="utf-8").strip()
-    except OSError:
-        return None
+    """The tool's version: the package's own (a release executable has no VERSION file beside it)."""
+    from . import __version__
+
+    return __version__
 
 
 def convert(name: str, files: list[Path], folder: Path, every: int, bulk: bool = True, container: bool = True,

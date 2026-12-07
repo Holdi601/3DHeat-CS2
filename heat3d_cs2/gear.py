@@ -42,10 +42,11 @@ SOURCE = "heat3d-cs2"
 
 
 def _version() -> str:
-    try:
-        return (Path(__file__).resolve().parents[1] / "VERSION").read_text(encoding="utf-8").strip()
-    except OSError:
-        return "?"
+    """The tool's version, recorded as the units' `source`: a unit written by another version is written again.
+    The package's own (a release executable has no VERSION file: all its units read "?" and stayed "unchanged")."""
+    from . import __version__
+
+    return __version__
 WEAPON_CLASS = {
     "WEAPONTYPE_PISTOL": "pistol", "WEAPONTYPE_SUBMACHINEGUN": "smg", "WEAPONTYPE_RIFLE": "rifle",
     "WEAPONTYPE_SHOTGUN": "shotgun", "WEAPONTYPE_SNIPER_RIFLE": "sniper", "WEAPONTYPE_MACHINEGUN": "lmg",

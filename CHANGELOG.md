@@ -14,6 +14,9 @@
 - `map`: a second painted layer's normal/roughness map and tint masks, which Source2Viewer's glTF export leaves
   out, are read straight from the game's packages. The level format (`extras.heat3dLevelFormat`) is 3; maps and
   models written by an older version show as outdated in the app (`output_version` 1.9.0).
+- `models` (and the app's model pack extract) writes units of an older version again: the release executables
+  recorded every unit's source as `heat3d-cs2 ?` (no VERSION file beside them), so all units stayed "unchanged"
+  without `--force`. The version is now the package's own.
 
 ## 1.8.0
 
