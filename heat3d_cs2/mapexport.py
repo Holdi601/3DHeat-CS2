@@ -232,8 +232,9 @@ def gameinfo(vpk: Path) -> Path | None:
     return None
 
 
-#: The level's look: what `map` writes since 1.8.0 (the world as the game draws it, in its textures).
-LEVEL_FORMAT = 2
+#: The level's look: what `map` writes since 1.8.0 (the world as the game draws it, in its textures); 3 since
+#: 1.9.0 (normal and metal/roughness maps).
+LEVEL_FORMAT = 3
 #: The 3D skybox's nodes and the sky: drawn far away and small in the game, not part of the playable map.
 SKY_NODE = re.compile(r"skybox|sky_|_sky\b|3dsky", re.I)
 
@@ -279,7 +280,12 @@ def export_map(name: str, out: str | Path, game: str | None = None, source2viewe
             return f"{out}: {stem}, {triangles:,} triangles ({ground:,} ground, {passing:,} bullets pass) in {len(parts)} parts"
         world = _world(tool, vpk, Path(tmp) / "world")
         doc, blob = glb.read(world)
-        images = s2tex.Images(Path(tmp) / "world", s2tex.LEVEL_SIDE)
+        # Masks and second-layer maps the glTF export leaves out, straight from the packages.
+        gi = gameinfo(vpk)
+        have = {p.stem.lower() for p in (Path(tmp) / "world").rglob("*.png")}
+        s2tex.fetch(tool, [vpk] + ([gi.parent / "pak01_dir.vpk"] if gi is not None else []),
+                    s2tex.wanted_textures([doc]), have, Path(tmp) / "world" / "more")
+        images = s2tex.Images(Path(tmp) / "world", s2tex.LEVEL_SIDE, s2tex.LEVEL_SURFACE_SIDE)
         stats: dict = {}
         pieces, looks = s2tex.world_parts(doc, blob, images, GROUND, skip_node=SKY_NODE.search, stats=stats)
         del doc, blob

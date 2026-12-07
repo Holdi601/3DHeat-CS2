@@ -348,7 +348,8 @@ is about a tenth (props 8%, packets without the bulk 2%, events, strings).
 ## The map
 
 `map` exports the map as the game draws it - the world's render meshes in
-their base colour textures, foliage and fences cut out by their alpha, glass
+their base colour textures (since 1.9.0 with their normal and metal/roughness
+maps), foliage and fences cut out by their alpha, glass
 see-through - and, in a second glTF scene named `collision`, the world's
 collision mesh (what players stand on and hide behind, used by the wallbang
 trace; `--collision-only` writes that alone). It reads the map's `.vpk` and the
@@ -398,7 +399,9 @@ legs). Every weapon and item lies like the guns: long side forward, business
 end (muzzle, blade tip, needle) in front, top up. Since 1.8.0 every model is
 in its materials: one primitive per material with its base colour texture (up
 to 1024 px, the same image on every level of detail) and the material's colour
-as `COLOR_0`. The viewer draws them in place of its built-in figures.
+as `COLOR_0`; since 1.9.0 the finest level also has the material's normal map and
+metal/roughness map (up to 512 px; the coarser levels the roughness and metal as
+constants). The viewer draws them in place of its built-in figures.
 
 Levels of detail: the full level (`lod0`) is the model as the game draws it,
 whole and never simplified - the meshes of the model's default mesh groups

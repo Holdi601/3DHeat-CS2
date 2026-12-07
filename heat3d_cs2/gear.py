@@ -26,6 +26,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shutil
 import struct
 import subprocess
 import tempfile
@@ -558,8 +559,9 @@ def run_catalog(game: str | None, out: str | None, s2v: str | None, vdata: str |
     return 0
 
 
-def _painter(path: Path, tmp: Path, frame: dict):
-    """The model's materials (s2tex) for the pack writer, or None where the export has none."""
+def _painter(path: Path, tmp: Path, frame: dict, tool: Path | None = None, pak: Path | None = None):
+    """The model's materials (s2tex) for the pack writer, or None where the export has none. With `tool` and `pak`,
+    the maps the glTF export leaves out are read from the package."""
     from . import glb as glbfile
     from . import s2tex
 
@@ -569,7 +571,10 @@ def _painter(path: Path, tmp: Path, frame: dict):
         doc, blob = glbfile.read(path)
         if not doc.get("materials"):
             return None
-        painter = s2tex.Painter(s2tex.Images(tmp, s2tex.MODEL_SIDE))
+        if tool is not None and pak is not None:
+            have = {p.stem.lower() for p in tmp.rglob("*.png")}
+            s2tex.fetch(tool, [pak], s2tex.wanted_textures([doc]), have, tmp / "more")
+        painter = s2tex.Painter(s2tex.Images(tmp, s2tex.MODEL_SIDE, s2tex.MODEL_SURFACE_SIDE))
         painter.add_glb(doc, blob, frame["fn"], frame.get("keep"))
         return None if painter.empty else painter
     except Exception as ex:  # noqa: BLE001 - a model whose materials do not read is still written, in one colour
@@ -612,12 +617,14 @@ def run_models(game: str | None, out: str | None, s2v: str | None, only: list[st
                 info = model_info(tool, csgo / "pak01_dir.vpk", inner)
                 frame: dict = {}
                 levels = game_levels(it["kind"], _read_glb(glb), info, it["class"], inner, frame)
-                painter = _painter(glb, tmp, frame)
+                painter = _painter(glb, tmp, frame, tool, csgo / "pak01_dir.vpk")
                 phys = glb.with_name(glb.stem + "_physics.glb")
                 dm = hit_regions(_read_glb(phys)) if it["kind"] == "person" and phys.is_file() else None
                 for f in tmp.iterdir():
                     if f.is_file():
                         f.unlink()
+                    elif f.name == "more":
+                        shutil.rmtree(f, ignore_errors=True)
                 domain = "person" if it["kind"] == "person" else "item"
                 e = pack.add(uid, {}, domain, it["class"], key=it["key"], fingerprint=fp, dm=dm, levels=levels,
                              extra={"name": it["name"], "nation": it["nation"], "model": inner}, painter=painter)

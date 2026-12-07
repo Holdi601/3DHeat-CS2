@@ -44,7 +44,21 @@ own parameters in the glTF material's `extras.vmat`. From those
   not painted terrain) lose the same share: foliage whole cards at a time,
   solid props by quadric simplification with their texture positions taken
   from the nearest original triangle.
-- The asset's `extras.heat3dLevelFormat` is 2.
+- **Surface maps** (since 1.9.0): the normal map (`g_tNormal`,
+  `g_tLayer1NormalRoughness`, the second layer's `g_tLayer2NormalRoughness`)
+  as glTF `normalTexture` (tangent space; Source2Viewer decodes it with green
+  pointing to the image's top, glTF's convention, so it is kept as it is),
+  and a `metallicRoughnessTexture` with the roughness in green (CS2 keeps it in
+  the normal map's alpha; weapons in the red of `g_tMetalness`), the metal in
+  blue (the green of `g_tMetalness`) and the ambient occlusion in red
+  (`g_tAmbientOcclusion`; then `occlusionTexture` is the same image). Both at
+  most 256 px, JPEG quality 90 without chroma subsampling. A flat normal map
+  is left out; what does not vary is written as `roughnessFactor` /
+  `metallicFactor` (also `g_flMetalness`) instead of an image. Only textured
+  parts get the images. Textures the glTF export leaves out (the second
+  layer's maps, tint masks) are read straight from the packages.
+- The asset's `extras.heat3dLevelFormat` is 3 (2 in 1.8.0, without surface
+  maps).
 
 ## The collision mesh Code:
 [`heat3d_cs2/mapexport.py`](https://github.com/Holdi601/3DHeat-CS2/blob/main/heat3d_cs2/mapexport.py),

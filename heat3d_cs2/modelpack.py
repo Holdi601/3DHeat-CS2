@@ -297,7 +297,8 @@ def write_unit_glb(path: Path, lods: list[dict], pivots: dict, meta: dict, asset
                    dm: list | None = None, lod_extras: list[dict] | None = None, painter=None) -> int:
     """Writes one unit; `dm` is a list of (name, verts, faces, extras), `lod_extras` more extras per level. With
     `painter` (s2tex.Painter) every part of every level is drawn in the model's materials: one primitive per
-    material with its base colour texture and the material's colour per vertex. Returns the file's size."""
+    material with its base colour texture and the material's colour per vertex, the finest level with the
+    material's normal and metal/roughness maps too. Returns the file's size."""
     b = _Bin()
     mats = None
     if painter is not None:
@@ -307,10 +308,11 @@ def write_unit_glb(path: Path, lods: list[dict], pivots: dict, meta: dict, asset
     meshes: list[dict] = []
     nodes: list[dict] = [{"name": "unit", "children": [], "extras": meta}]
 
-    def node(name: str, parent: int, v=None, f=None, extras=None, painted: bool = False) -> int:
+    def node(name: str, parent: int, v=None, f=None, extras=None, painted: bool = False, finest: bool = False) -> int:
         n: dict = {"name": name}
         if v is not None and len(f):
-            meshes.append({"primitives": mats.primitives(b.accessors, v, f)} if painted and mats else b.mesh(v, f))
+            meshes.append({"primitives": mats.primitives(b.accessors, v, f, surface=finest)} if painted and mats
+                          else b.mesh(v, f))
             n["mesh"] = len(meshes) - 1
         if extras:
             n["extras"] = extras
@@ -332,7 +334,7 @@ def write_unit_glb(path: Path, lods: list[dict], pivots: dict, meta: dict, asset
                 ex = {"joint": "pitch", "pivot": pivots["gun"], "parent": "turret" if "turret" in pivots else None}
             elif part == "rotor" and "rotor" in pivots:
                 ex = {"joint": "spin", "pivot": pivots["rotor"]}
-            node(name, li, v, f, ex, painted=True)
+            node(name, li, v, f, ex, painted=True, finest=k == 0)
     if dm:
         di = node("dm", 0)
         for name, v, f, ex in dm:

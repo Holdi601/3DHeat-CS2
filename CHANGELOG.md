@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.9.0
+
+- `map` and `models`: surface maps, so walls, floors, agents and weapons catch the light as in the game. Where a
+  material has them, its normal map (glTF `normalTexture`, tangent space, green up - Source2Viewer's decoding,
+  checked on the game's maps, needs no flip) and a metal/roughness map (`metallicRoughnessTexture`: green the
+  roughness - kept by the game in the normal map's alpha, on weapons in the red of `g_tMetalness` - blue the metal
+  from the green of `g_tMetalness`, red the ambient occlusion `g_tAmbientOcclusion`, then also `occlusionTexture`).
+  What is the same over the whole surface is written as `roughnessFactor` / `metallicFactor` instead of an image
+  (also the material's own `g_flMetalness`); flat normal maps are left out. Maps: up to 256 px per image (cs_office
+  +2 MB, about +3 %). Models: up to 512 px on the finest level only; the coarser levels carry the constants.
+  JPEG quality 90 without chroma subsampling (which would mix the channels and bend the slopes).
+- `map`: a second painted layer's normal/roughness map and tint masks, which Source2Viewer's glTF export leaves
+  out, are read straight from the game's packages. The level format (`extras.heat3dLevelFormat`) is 3; maps and
+  models written by an older version show as outdated in the app (`output_version` 1.9.0).
+
 ## 1.8.0
 
 - `map`: the map as the game draws it, in its textures - the world's render meshes (walls, floors, props, foliage),
