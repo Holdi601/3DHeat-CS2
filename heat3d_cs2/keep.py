@@ -26,7 +26,9 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import struct
+import sys
 from collections import Counter
 from pathlib import Path
 
@@ -83,14 +85,23 @@ USERCMD = [
     "usercmd_weapon_select",
 ]
 
-#: What one parser call may hold, in bytes: a number is 8 a row, a list or text about 25 times that. The
+#: What one parser call may hold, in bytes: a number costs CELL bytes a row (the parser's own values and the
+#: table it hands over, measured on 2026 pro demos at 16-23), a list or text about OBJECT times that. The
 #: players' properties are read in windows of ticks, the grenades' (which the parser gives only whole) in
-#: fewer properties at a time the longer the demo.
+#: fewer properties at a time the longer the demo. A converter in a 4 GB container stays within it so.
 BUDGET = 800 << 20
+CELL = 16
 #: Ticks per window of the players' properties.
 WINDOW = 20_000
 #: Weight of a property the parser gives as objects (lists, text) against a number.
 OBJECT = 25
+#: Columns every call gives besides the properties asked for: tick, player, name, entity (a grenade's position,
+#: type and thrower too).
+BASE_TICKS = 4
+BASE_GRENADES = 8
+#: A grenade property's type by the game's own prefix (the per-tick probe does not see grenades): numbers and
+#: flags; any other (vectors, angles, colours, names, arrays) counts as an object.
+_NUMBER = re.compile(r"\.m_(?:n|i|fl|f|b|h|cell|ub|us|un|u|e|ch)[A-Z0-9_]")
 
 #: Message and frame numbers read in part elsewhere (besides `stream.DECODERS`): the game events and the bullets
 #: (the parser's events), the entity stream and the commands (its props), the file header (the document's header).
@@ -330,9 +341,11 @@ def _labels(values: pd.Series) -> np.ndarray:
     return labels[codes]
 
 
-def _batches(props: list[str], weight: dict[str, int], rows: int) -> list[list[str]]:
-    """Properties in batches that keep a parser call of `rows` rows within the budget."""
-    most = max(1, BUDGET // (8 * max(1, rows)))
+def _batches(props: list[str], weight: dict[str, int], rows: int, base: int = 0) -> list[list[str]]:
+    """Properties in batches that keep a parser call of `rows` rows (and `base` columns it always gives) within
+    the budget."""
+    rows = max(1, rows)
+    most = max(1, (BUDGET - base * CELL * rows) // (CELL * rows))
     out: list[list[str]] = []
     batch: list[str] = []
     total = 0
@@ -346,15 +359,39 @@ def _batches(props: list[str], weight: dict[str, int], rows: int) -> list[list[s
     return out + ([batch] if batch else [])
 
 
+def _trim() -> None:
+    """Freed memory back to the system: glibc keeps it otherwise, and a container's limit counts it."""
+    global _LIBC
+    if _LIBC is None:
+        _LIBC = False
+        if sys.platform.startswith("linux"):
+            try:
+                import ctypes
+
+                _LIBC = ctypes.CDLL("libc.so.6")
+            except OSError:
+                pass
+    if _LIBC:
+        try:
+            _LIBC.malloc_trim(0)
+        except AttributeError:  # not glibc
+            _LIBC = False
+
+
+_LIBC = None
+
+
 def _passes(read, batches: list[list[str]], unread: list[str]):
     """
     `read(batch)` for each batch: the batch and the properties the parser
     gave. One it does not give is unread; a batch it fails on is split until
-    the failing ones are alone.
+    the failing ones are alone. The caller lets go of a table before taking
+    the next: only one parser call's table is held at a time.
     """
     stack = list(reversed(batches))
     while stack:
         batch = stack.pop()
+        _trim()
         try:
             df = read(batch)
         except BaseException as e:  # noqa: BLE001 - the parser fails on some properties: the rest are read
@@ -367,7 +404,9 @@ def _passes(read, batches: list[list[str]], unread: list[str]):
                 stack += [batch[len(batch) // 2 :], batch[: len(batch) // 2]]
             continue
         unread.extend(c for c in batch if c not in df)
-        yield [c for c in batch if c in df], df
+        got = [c for c in batch if c in df]
+        yield got, df
+        del df
 
 
 def _weights(parser, props: list[str], ticks: list[int]) -> dict[str, int]:
@@ -382,6 +421,56 @@ def _weights(parser, props: list[str], ticks: list[int]) -> dict[str, int]:
     return {c: (OBJECT if df[c].dtype == object else 1) if c in df else 2 for c in props}
 
 
+def _grenade_weight(prop: str, seen: int | None) -> int:
+    """A grenade property's weight: as the probe saw it, else by the game's type prefix."""
+    if seen in (1, OBJECT):
+        return seen
+    return 2 if _NUMBER.search(prop) else OBJECT
+
+
+def _player_table(batch: list[str], df: pd.DataFrame, start: int, ticks: int):
+    """A window of `ticks` ticks: its players' properties as change rows (None: nothing in it), and the players a
+    tick it held."""
+    if not len(df) or "entity_id" not in df:
+        return None, 0
+    if df["entity_id"].isna().any():
+        df = df[df["entity_id"].notna()]
+    order = np.lexsort((df["tick"].to_numpy(), df["entity_id"].to_numpy()))
+    tick = df["tick"].to_numpy()[order]
+    entity = df["entity_id"].to_numpy(dtype=np.int64)[order]
+    found = [_from(changes(c, tick, entity, df[c].to_numpy()[order]), start) for c in batch]
+    table = _props_table([f for f in found if f], _labels(df["name"])[order], _labels(df["steamid"])[order])
+    return table, int(np.ceil(len(df) / max(1, ticks)))
+
+
+def _group_table(batch: list[str], df: pd.DataFrame, start: int, rules: bool):
+    """A window's game rules' (one row a tick) or teams' (one a team a tick) properties as change rows."""
+    if not batch or not len(df):
+        return None
+    if rules:
+        df = df.groupby("tick", sort=True)[batch].first().reset_index()
+        entity = np.full(len(df), -1, dtype=np.int64)
+        names = np.full(len(df), "CCSGameRulesProxy", dtype=object)
+    else:
+        df = df[df["team_num"].notna()].groupby(["team_num", "tick"], sort=True)[batch].first().reset_index()
+        entity = df["team_num"].to_numpy(dtype=np.int64)
+        names = np.full(len(df), "CCSTeam", dtype=object)
+    tick = df["tick"].to_numpy()
+    found = [_from(changes(c, tick, entity, df[c].to_numpy()), start) for c in batch]
+    return _props_table([f for f in found if f], names, np.full(len(df), "", dtype=object))
+
+
+def _grenade_table(batch: list[str], df: pd.DataFrame):
+    """The grenades' properties as change rows: each grenade by its own entity, its thrower as the player."""
+    if not len(df):
+        return None
+    df = df.sort_values(["grenade_entity_id", "tick"], kind="stable")
+    tick = df["tick"].to_numpy()
+    entity = df["grenade_entity_id"].to_numpy(dtype=np.int64)
+    found = [changes(c, tick, entity, df[c].to_numpy(), gaps=True) for c in batch]
+    return _props_table([f for f in found if f], _labels(df["grenade_type"]), _labels(df["steamid"]))
+
+
 def read_props(path: str | Path, unread: list[str], last_tick: int | None = None):
     """
     Every property the parser can read of a demo, as tables of change rows,
@@ -393,7 +482,9 @@ def read_props(path: str | Path, unread: list[str], last_tick: int | None = None
 
     The players' properties are read a window of ticks at a time, each
     window starting a tick early so that a change at its first tick is seen;
-    `last_tick` is where the demo ends (read from it where not given).
+    `last_tick` is where the demo ends (read from it where not given). Each
+    parser call's table is let go before the next call (`_passes`), so the
+    most held at once is one call's budget.
     """
     from demoparser2 import DemoParser
 
@@ -417,50 +508,35 @@ def read_props(path: str | Path, unread: list[str], last_tick: int | None = None
         def window(b, ticks=ticks, extra=("entity_id",)):
             return parser.parse_ticks(b + list(extra), ticks=ticks)
 
-        for batch, df in _passes(window, _batches(player, weight, rows), missed):
+        for batch, df in _passes(window, _batches(player, weight, rows, BASE_TICKS), missed):
             got.update(batch)
-            if not len(df) or "entity_id" not in df:
-                continue
-            if df["entity_id"].isna().any():
-                df = df[df["entity_id"].notna()]
-            players_per_tick = max(players_per_tick, int(np.ceil(len(df) / max(1, len(ticks)))))
-            order = np.lexsort((df["tick"].to_numpy(), df["entity_id"].to_numpy()))
-            tick = df["tick"].to_numpy()[order]
-            entity = df["entity_id"].to_numpy(dtype=np.int64)[order]
-            found = [_from(changes(c, tick, entity, df[c].to_numpy()[order]), start) for c in batch]
-            yield _props_table([f for f in found if f], _labels(df["name"])[order], _labels(df["steamid"])[order])
+            table, per_tick = _player_table(batch, df, start, len(ticks))
+            del df
+            players_per_tick = max(players_per_tick, per_tick)
+            if table is not None:
+                yield table
 
         for group in (rules, teams):
             read = lambda b, ticks=ticks: parser.parse_ticks(b + ["team_num"], ticks=ticks)  # noqa: E731
-            for batch, df in _passes(read, _batches(group, weight, rows), missed):
+            for batch, df in _passes(read, _batches(group, weight, rows, BASE_TICKS), missed):
                 got.update(batch)
-                if not batch or not len(df):
-                    continue
-                if group is rules:
-                    df = df.groupby("tick", sort=True)[batch].first().reset_index()
-                    entity = np.full(len(df), -1, dtype=np.int64)
-                    names = np.full(len(df), "CCSGameRulesProxy", dtype=object)
-                else:
-                    df = df[df["team_num"].notna()].groupby(["team_num", "tick"], sort=True)[batch].first().reset_index()
-                    entity = df["team_num"].to_numpy(dtype=np.int64)
-                    names = np.full(len(df), "CCSTeam", dtype=object)
-                tick = df["tick"].to_numpy()
-                found = [_from(changes(c, tick, entity, df[c].to_numpy()), start) for c in batch]
-                yield _props_table([f for f in found if f], names, np.full(len(df), "", dtype=object))
+                table = _group_table(batch, df, start, group is rules)
+                del df
+                if table is not None:
+                    yield table
 
-    # The grenades come whole: as many properties at a time as the budget holds for their rows.
+    # The grenades come whole: as many properties at a time as the budget holds for their rows (every grenade's
+    # every tick: millions of rows on a long match).
     rows = len(parser.parse_grenades())
-    for batch, df in _passes(lambda b: parser.parse_grenades(extra=b), _batches(grenade, weight, rows), missed):
+    gweight = {g: _grenade_weight(g, weight.get(g)) for g in grenade}
+    for batch, df in _passes(lambda b: parser.parse_grenades(extra=b), _batches(grenade, gweight, rows, BASE_GRENADES),
+                             missed):
         got.update(batch)
-        if not len(df):
-            continue
-        df = df.sort_values(["grenade_entity_id", "tick"], kind="stable")
-        tick = df["tick"].to_numpy()
-        entity = df["grenade_entity_id"].to_numpy(dtype=np.int64)
-        names = _labels(df["grenade_type"])
-        players = _labels(df["steamid"])
-        found = [changes(c, tick, entity, df[c].to_numpy(), gaps=True) for c in batch]
-        yield _props_table([f for f in found if f], names, players)
+        table = _grenade_table(batch, df)
+        del df
+        if table is not None:
+            yield table
+    _trim()
     unread.extend(sorted(set(missed) - got))
 
 

@@ -464,11 +464,48 @@ def cmd_off(df: pd.DataFrame) -> np.ndarray:
 NEEDED = {"tick", "steamid", "x", "y", "z", "alive", "team"}
 
 
-def _read_ticks(path: str) -> pd.DataFrame:
+#: Ticks read per parser call: a whole match in one call holds every player's every tick at once (several GB on a
+#: long pro demo, past a 4 GB container).
+TICK_WINDOW = 20_000
+
+
+def _read_ticks(path: str, steamids: set[str] | None = None, last_tick: int | None = None) -> pd.DataFrame:
+    """
+    The view's properties of every tick, a window of ticks at a time; each
+    window cut to the living players of `steamids` on a side before the next
+    is read. A window the parser panics on is read again without the
+    properties it fails on (they stay unknown there, `view_frame`).
+    """
     from demoparser2 import DemoParser
 
-    df = DemoParser(str(path)).parse_ticks(list(FIELDS))
-    return df.rename(columns=FIELDS)
+    from .keep import _passes
+
+    parser = DemoParser(str(path))
+    if last_tick is None:
+        last_tick = int(parser.parse_ticks(["team_num"])["tick"].max())
+    frames = []
+    for start in range(0, last_tick + 1, TICK_WINDOW):
+        ticks = list(range(start, min(start + TICK_WINDOW, last_tick + 1)))
+        parts = []
+        for batch, df in _passes(lambda b, ticks=ticks: parser.parse_ticks(b, ticks=ticks), [list(FIELDS)], []):
+            df = df.rename(columns=FIELDS)
+            df["steamid"] = df["steamid"].astype(str)
+            if steamids is not None:
+                df = df[df["steamid"].isin(steamids)]
+            parts.append(df[["tick", "steamid"] + [FIELDS[c] for c in batch]].drop_duplicates(["tick", "steamid"]))
+            del df
+        if not parts:
+            continue
+        df = parts[0]
+        for more in parts[1:]:
+            df = df.merge(more, on=["tick", "steamid"], how="outer")
+        del parts
+        if not NEEDED.issubset(df.columns):
+            continue  # without who, where and alive this window has no view rows
+        frames.append(df[(df["alive"] == True) & df["team"].isin([2, 3])])  # noqa: E712
+    if not frames:
+        return pd.DataFrame(columns=["tick", "steamid"])
+    return pd.concat(frames, ignore_index=True)
 
 
 def _punch(v) -> tuple[float, float]:
@@ -500,7 +537,8 @@ def view_frame(match, ticks: dict[int, pd.DataFrame] | None = None) -> pd.DataFr
             df = ticks[k]
         elif Path(raw.path).is_file():
             try:
-                df = _read_ticks(raw.path)
+                last = int(raw.samples["tick"].max()) + TICKRATE if len(getattr(raw, "samples", ())) else None
+                df = _read_ticks(raw.path, set(slots), last)
             except BaseException as e:  # noqa: BLE001 - a file the parser cannot read per tick has no view rows
                 if isinstance(e, (KeyboardInterrupt, SystemExit)):  # a parser panic is a BaseException
                     raise

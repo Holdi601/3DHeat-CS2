@@ -23,6 +23,7 @@ import os
 import re
 import sys
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 
 PART = re.compile(r"[-_]p(\d+)$", re.IGNORECASE)
@@ -113,17 +114,57 @@ def _demos(args) -> int:
         return 0
     jobs = max(1, min(args.jobs or max(1, (os.cpu_count() or 2) // 2), len(todo)))
     print(f"{len(todo)} match(es), {jobs} at a time")
-    failed = 0
-    with ProcessPoolExecutor(jobs) as pool:
-        futures = {pool.submit(convert, n, f, folder, args.every, not args.no_bulk, not args.loose, args.levels): n
-                   for n, f in todo.items()}
-        for done in as_completed(futures):
-            try:
-                print(done.result(), flush=True)
-            except Exception as e:  # one bad demo does not stop the rest
-                failed += 1
-                print(f"{futures[done]}: failed - {e}", flush=True)
+    failed = each(convert, todo, jobs, folder, args.every, not args.no_bulk, not args.loose, args.levels)
     return 1 if failed else 0
+
+
+#: What a match whose converter process died is told as (the system ended it: mostly out of memory).
+DIED = "its converter process was ended from outside (out of memory?)"
+
+
+def each(fn, todo: dict, jobs: int, *rest) -> int:
+    """
+    `fn(name, files, *rest)` for every match, `jobs` at a time, each result
+    printed; returns how many failed. A match that fails, or whose process
+    dies (the system ends it when it runs out of memory, which breaks the
+    whole pool), is reported and the others go on: after a broken pool each
+    match it took down is run again alone, so only the one that dies alone
+    fails.
+    """
+    failed = 0
+
+    def run(items: dict, n: int) -> dict:
+        nonlocal failed
+        broken: dict = {}
+        with ProcessPoolExecutor(n) as pool:
+            futures = {}
+            for name, files in items.items():
+                try:
+                    futures[pool.submit(fn, name, files, *rest)] = (name, files)
+                except BrokenProcessPool:
+                    broken[name] = files
+            for done in as_completed(futures):
+                name, files = futures[done]
+                try:
+                    print(done.result(), flush=True)
+                except BrokenProcessPool:
+                    broken[name] = files
+                except Exception as e:  # one bad demo does not stop the rest
+                    failed += 1
+                    print(f"{name}: failed - {e}", flush=True)
+        return broken
+
+    broken = run(todo, jobs)
+    if len(todo) == 1:
+        alone = broken
+    else:
+        alone = {}
+        for name, files in broken.items():
+            alone.update(run({name: files}, 1))
+    for name in alone:
+        failed += 1
+        print(f"{name}: failed - {DIED}", flush=True)
+    return failed
 
 
 def view_only(name: str, files: list[Path], folder: Path, levels: str | None = None) -> str:
@@ -158,15 +199,7 @@ def _view(args) -> int:
         return 0
     jobs = max(1, min(args.jobs or max(1, (os.cpu_count() or 2) // 4), len(todo)))
     print(f"{len(todo)} match(es), {jobs} at a time")
-    failed = 0
-    with ProcessPoolExecutor(jobs) as pool:
-        futures = {pool.submit(view_only, n, f, folder, args.levels): n for n, f in todo.items()}
-        for done in as_completed(futures):
-            try:
-                print(done.result(), flush=True)
-            except Exception as e:  # one bad demo does not stop the rest
-                failed += 1
-                print(f"{futures[done]}: failed - {e}", flush=True)
+    failed = each(view_only, todo, jobs, folder, args.levels)
     return 1 if failed else 0
 
 

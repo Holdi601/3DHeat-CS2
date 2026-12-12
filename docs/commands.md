@@ -148,9 +148,12 @@ holds every sampled player row of its match (roughly ten players times
 64 / *N* rows per second of recording) before writing.
 
 The sidecars take longer than the table: every property the parser reads is
-read at every tick, a window of ticks at a time (about two minutes for a
-40-minute demo, near 3 GB of memory at most per job), then the demo is
-walked once more for its frames and messages.
+read at every tick, a window of ticks at a time, and the grenades' as few
+properties at a time as their rows need (each parser call's table is let go
+before the next one), then the demo is walked once more for its frames and
+messages. A long 2026 pro demo (about 450 MB) takes about ten minutes and
+stays under 4 GB of memory per job; the view rows are read a window of ticks
+at a time too.
 
 ## `view` - only the view sidecar
 

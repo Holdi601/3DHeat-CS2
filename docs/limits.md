@@ -95,7 +95,9 @@ verified. Each point is from the code as it stands.
 
 - A match is held in memory whole while it is built, in one worker per
   match. With many workers and a small `--every`, memory adds up: lower
-  `--jobs` if a machine runs short.
+  `--jobs` if a machine runs short. A match whose worker the system ends
+  (out of memory) is reported as failed ("its converter process was ended
+  from outside") and the other matches go on.
 - A match is written only when it is built: the `.parquet` first, then the
   `.match.json`. A run stopped in between leaves a table without its match document;
   a match counts as written only with both, so the next run converts it

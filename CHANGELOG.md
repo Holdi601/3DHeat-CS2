@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.10.3
+
+- `demos`: long 2026 pro demos convert within 4 GB of memory again (they needed almost 8 GB, and a converter in a
+  4 GB container was ended by the system). The grenades' properties (every grenade's every tick, millions of rows)
+  are read as few at a time as their type needs (lists and text alone), each parser call's table is let go before
+  the next one is read, and the view rows are read a window of ticks at a time. The parser's panics on some
+  properties stay contained as in 1.10.1.
+- `demos` and `view`: a match whose worker process dies (out of memory) is reported as failed and the other
+  matches go on; before, it broke the pool and took every match still queued with it.
+- `map` and `models`: a noisy normal or metal/roughness map no longer fails the whole map ("Suspension not allowed
+  here", OSError "broken data stream when writing image file" on Ancient, Cache, Debris, Overpass, Poseidon, Train).
+
 ## 1.10.2
 
 - `movemap`: ladders, from the map's ladder collision (link kind 8: the floor at a ladder's foot to the floor at its
