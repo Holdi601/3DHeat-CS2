@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.10.2
+
+- `movemap`: ladders, from the map's ladder collision (link kind 8: the floor at a ladder's foot to the floor at its
+  top and back, at 200 units a second plus 0.3 s on and off). Multi-floor maps were missing every ladder way.
+- `movemap`: place-to-place times count each sample in the place of its square. The game names a player's place only
+  once they move onto another part of the map, so just after the round's start a player at the spawn was still named
+  where the last round ended, and every place "reached" the spawn in a tenth of a second.
+
 ## 1.10.1
 
 - `demos`: a panic inside the demo parser on newer demos (some properties of the 2026 game builds) no longer ends
@@ -12,7 +20,7 @@
 - `movemap`: how fast players get anywhere on a map, as `<map>.movemap.bin` beside its level, for 3DHeat's
   tactics board (Fastest way). The walkable graph from the map's physics with its player clips (steps, crouching,
   jumps, crouch-jumps, drops by CS2's movement numbers), plus the moves players were seen to make that the mesh does
-  not show (gaps jumped, climbs; boosts never), ladders from the map's ladder collision, trimmed to what the spawns reach; and from the demo tables
+  not show (gaps jumped, climbs; boosts never), trimmed to what the spawns reach; and from the demo tables
   (`--demos`, `--source pro|public`) the fastest and median first arrival per square, side and class of gun with n,
   and per pair of call-out places. `--check` compares the map's times with the demos'. See docs/movement-maps.md.
 
