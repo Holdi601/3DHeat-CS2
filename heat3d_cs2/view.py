@@ -460,6 +460,10 @@ def cmd_off(df: pd.DataFrame) -> np.ndarray:
     return np.where(np.isfinite(out), out, 0.0)
 
 
+# What a view row cannot do without; every other property may be missing (the parser failed on it).
+NEEDED = {"tick", "steamid", "x", "y", "z", "alive", "team"}
+
+
 def _read_ticks(path: str) -> pd.DataFrame:
     from demoparser2 import DemoParser
 
@@ -497,10 +501,16 @@ def view_frame(match, ticks: dict[int, pd.DataFrame] | None = None) -> pd.DataFr
         elif Path(raw.path).is_file():
             try:
                 df = _read_ticks(raw.path)
-            except Exception:  # noqa: BLE001 - a file the parser cannot read per tick has no view rows
+            except BaseException as e:  # noqa: BLE001 - a file the parser cannot read per tick has no view rows
+                if isinstance(e, (KeyboardInterrupt, SystemExit)):  # a parser panic is a BaseException
+                    raise
                 continue
         else:
             continue
+        if not NEEDED.issubset(df.columns):
+            continue  # without who, where and alive there are no view rows
+        for c in set(FIELDS.values()) - set(df.columns):
+            df[c] = None if c in ("punch", "weapon") else np.nan  # a property the parser could not read: unknown
         df = df[(df["alive"] == True) & df["team"].isin([2, 3])].copy()  # noqa: E712
         df["steamid"] = df["steamid"].astype(str)
         df = df[df["steamid"].isin(slots)]

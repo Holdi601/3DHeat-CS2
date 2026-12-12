@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.10.1
+
+- `demos`: a panic inside the demo parser on newer demos (some properties of the 2026 game builds) no longer ends
+  the whole match. The properties it cannot read are listed as unread and the rest of the match is written, as for
+  any other property the parser does not know. The `view` sidecar is written without them too (aim punch read as 0
+  when the parser could not read it).
+
 ## 1.10.0
 
 - `movemap`: how fast players get anywhere on a map, as `<map>.movemap.bin` beside its level, for 3DHeat's

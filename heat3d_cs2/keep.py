@@ -357,7 +357,10 @@ def _passes(read, batches: list[list[str]], unread: list[str]):
         batch = stack.pop()
         try:
             df = read(batch)
-        except Exception:  # noqa: BLE001 - the parser fails on some properties: the rest are read
+        except BaseException as e:  # noqa: BLE001 - the parser fails on some properties: the rest are read
+            # A panic in the parser (pyo3's PanicException) is a BaseException, not an Exception.
+            if isinstance(e, (KeyboardInterrupt, SystemExit)):
+                raise
             if len(batch) == 1:
                 unread.append(batch[0])
             else:
@@ -371,7 +374,9 @@ def _weights(parser, props: list[str], ticks: list[int]) -> dict[str, int]:
     """Each property's weight, from what the parser gives for it at a few ticks: objects are heavy."""
     try:
         df = parser.parse_ticks(props, ticks=ticks)
-    except Exception:  # noqa: BLE001 - unknown: every property counts as heavy
+    except BaseException as e:  # noqa: BLE001 - unknown (or the parser panicked): every property counts as heavy
+        if isinstance(e, (KeyboardInterrupt, SystemExit)):
+            raise
         return {}
     # One it gives nothing for here is mostly one it gives nothing for at all (or only for grenades): light.
     return {c: (OBJECT if df[c].dtype == object else 1) if c in df else 2 for c in props}

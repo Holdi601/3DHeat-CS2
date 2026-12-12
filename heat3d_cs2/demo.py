@@ -184,7 +184,9 @@ def _safe(read):
     """What a parser call returns, or None where this demo has nothing of the kind (the parser raises)."""
     try:
         return read()
-    except Exception:  # noqa: BLE001 - one missing table does not stop the rest
+    except BaseException as e:  # noqa: BLE001 - one missing table (or a parser panic) does not stop the rest
+        if isinstance(e, (KeyboardInterrupt, SystemExit)):
+            raise
         return None
 
 
