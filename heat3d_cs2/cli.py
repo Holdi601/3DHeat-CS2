@@ -204,6 +204,41 @@ def _layouts(args) -> int:
     return 1 if names and failed == len(names) else 0
 
 
+def _movemap(args) -> int:
+    from . import movemap
+    from .app import paths
+
+    levels = Path(args.levels) if args.levels else Path(paths.levels_dir()) / "cs2"
+    out = Path(args.out) if args.out else levels
+    names = list(args.names)
+    if names == ["all"]:
+        names = sorted(p.stem for p in levels.glob("*.glb"))
+    if args.check:
+        bad = 0
+        for name in names:
+            f = Path(name) if name.endswith(".movemap.bin") else out / f"{name}.movemap.bin"
+            head, g, obs = movemap.read(f)
+            if obs is None:
+                print(f"{f.name}: no demo times in it", file=sys.stderr)
+                continue
+            acc = movemap.accuracy(head, g, obs)
+            print(json.dumps({"map": head["level"], **acc}))
+            worst = max(acc.get(k, {}).get("under90", 0) for k in ("spawnT", "spawnCT", "transits"))
+            bad += worst > movemap.CHECK_UNDER90
+        return 1 if bad else 0
+    failed = 0
+    for name in names:
+        print(f"{name}:")
+        tables = movemap._tables(Path(args.demos), name) if args.demos else []
+        try:
+            movemap.build(name, out / f"{name}.movemap.bin", levels / f"{name}.glb", tables, args.source, game=args.game,
+                          source2viewer=args.source2viewer, layouts=levels / f"{name}.layouts.json")
+        except (FileNotFoundError, RuntimeError, ValueError) as exc:
+            print(f"{name}: {exc}", file=sys.stderr)
+            failed += 1
+    return 1 if names and failed == len(names) else 0
+
+
 def _catalog(args) -> int:
     from .gear import run_catalog
 
@@ -282,6 +317,21 @@ def main(argv: list[str] | None = None) -> int:
     y.add_argument("--game", help="the CS2 install folder, when Steam does not know it")
     y.add_argument("--source2viewer", help="Source2Viewer-CLI executable, when it is not on PATH")
     y.set_defaults(run=_layouts)
+    v = sub.add_parser("movemap", help="how fast players get anywhere on a map: its walkable graph (the map's collision and "
+                                       "player clips) and the times your demo tables show -> <map>.movemap.bin")
+    v.add_argument("names", nargs="+", help="maps by name (like de_x); `all` for every map with a .glb in the levels folder")
+    v.add_argument("--levels", help="the folder with the maps' .glb and .layouts.json (default <HEAT3D_LEVELS>/cs2)")
+    v.add_argument("--demos", help="a folder of demo tables (`demos` output; a map's tables are found by name) for the times "
+                                   "players took; without it, the graph alone")
+    v.add_argument("--source", default="public", choices=["pro", "public"],
+                   help="what the demos are, shown beside every time: pro matches or public games (default public)")
+    v.add_argument("-o", "--out", help="the folder to write into (default: the levels folder)")
+    v.add_argument("--game", help="the CS2 install folder, when Steam does not know it (for the player clips)")
+    v.add_argument("--source2viewer", help="Source2Viewer-CLI executable, when it is not on PATH")
+    v.add_argument("--check", action="store_true",
+                   help="print how close the graph comes to the demos' fastest times for maps already written; exit 1 when "
+                        "players beat it by more than 10 %% in more than 10 %% of spots or place pairs")
+    v.set_defaults(run=_movemap)
     c = sub.add_parser("catalog", help="every weapon, item and agent of your CS2 install -> catalog.json")
     c.add_argument("-o", "--out", help="the folder to write into (default <HEAT3D_LEVELS>/cs2)")
     c.add_argument("--game", help="the CS2 install folder, when Steam does not know it")

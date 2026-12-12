@@ -11,18 +11,23 @@ command step by step; this one lists everything exactly as the program has it.
 ## `python -m heat3d_cs2`
 
 ```text
-usage: heat3d_cs2 [-h] {demos,view,map,layouts,catalog,models,scoreboard} ...
+usage: heat3d_cs2 [-h] {demos,view,map,layouts,movemap,catalog,models,scoreboard} ...
 
 CS2 demos and maps for the 3DHeat viewer
 
 positional arguments:
-  {demos,view,map,layouts,catalog,models,scoreboard}
+  {demos,view,map,layouts,movemap,catalog,models,scoreboard}
     demos               demos -> one heatmap table and one match document per match
     view                demos -> only the `view` sidecar (every tick's view and line
                         of sight), beside matches already written
-    map                 a map's collision geometry -> .glb in the demos' frame
+    map                 a map as the game draws it, in its textures (its collision
+                        mesh beside, for the wallbang trace) -> .glb in the demos'
+                        frame
     layouts             a map's bomb sites, buy zones, hostage spots and spawns ->
                         <map>.layouts.json
+    movemap             how fast players get anywhere on a map: its walkable graph
+                        (the map's collision and player clips) and the times your demo
+                        tables show -> <map>.movemap.bin
     catalog             every weapon, item and agent of your CS2 install ->
                         catalog.json
     models              the agents' and weapons' models of your CS2 install -> a local
@@ -86,7 +91,9 @@ options:
 ## `map`
 
 ```text
-usage: heat3d_cs2 map [-h] -o OUT [--game GAME] [--source2viewer SOURCE2VIEWER] name
+usage: heat3d_cs2 map [-h] -o OUT [--game GAME] [--source2viewer SOURCE2VIEWER]
+                      [--collision-only]
+                      name
 
 positional arguments:
   name                  the map's name (like de_x) or the path to its .vpk
@@ -97,6 +104,8 @@ options:
   --game GAME           the CS2 install folder, when Steam does not know it
   --source2viewer SOURCE2VIEWER
                         Source2Viewer-CLI executable, when it is not on PATH
+  --collision-only      only the collision mesh, untextured (the level as tools before
+                        1.8.0 wrote it; small and quick)
 ```
 
 ## `layouts`
@@ -116,6 +125,38 @@ options:
   --game GAME           the CS2 install folder, when Steam does not know it
   --source2viewer SOURCE2VIEWER
                         Source2Viewer-CLI executable, when it is not on PATH
+```
+
+## `movemap`
+
+```text
+usage: heat3d_cs2 movemap [-h] [--levels LEVELS] [--demos DEMOS]
+                          [--source {pro,public}] [-o OUT] [--game GAME]
+                          [--source2viewer SOURCE2VIEWER] [--check]
+                          names [names ...]
+
+positional arguments:
+  names                 maps by name (like de_x); `all` for every map with a .glb in
+                        the levels folder
+
+options:
+  -h, --help            show this help message and exit
+  --levels LEVELS       the folder with the maps' .glb and .layouts.json (default
+                        <HEAT3D_LEVELS>/cs2)
+  --demos DEMOS         a folder of demo tables (`demos` output; a map's tables are
+                        found by name) for the times players took; without it, the
+                        graph alone
+  --source {pro,public}
+                        what the demos are, shown beside every time: pro matches or
+                        public games (default public)
+  -o, --out OUT         the folder to write into (default: the levels folder)
+  --game GAME           the CS2 install folder, when Steam does not know it (for the
+                        player clips)
+  --source2viewer SOURCE2VIEWER
+                        Source2Viewer-CLI executable, when it is not on PATH
+  --check               print how close the graph comes to the demos' fastest times
+                        for maps already written; exit 1 when players beat it by more
+                        than 10 % in more than 10 % of spots or place pairs
 ```
 
 ## `catalog`

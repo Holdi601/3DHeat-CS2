@@ -109,3 +109,7 @@ dist-standalone/
 !*/app/assets/*.png
 !docs/assets/tool-64.png
 !docs/assets/favicon.ico
+
+# Movement maps (`movemap`) are made from your maps and demos: never committed (the made-up
+# test map is added with `git add -f`).
+*.movemap.bin

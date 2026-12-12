@@ -222,6 +222,36 @@ zones on a hostage map; every T (team 1) and CT (team 2) spawn with its heading.
 out/de_x/de_x.layouts.json: competitive 4 objectives 30 spawns
 ```
 
+## `movemap` - how fast players get anywhere on a map
+
+```powershell
+python -m heat3d_cs2 movemap de_x --demos out --source pro
+python -m heat3d_cs2 movemap all --demos out --source public
+python -m heat3d_cs2 movemap all --check
+```
+
+| Argument | Default | Does |
+|---|---|---|
+| `names` | - | maps by name (like `de_x`); `all` for every map with a `.glb` in the levels folder |
+| `--levels FOLDER` | `<HEAT3D_LEVELS>/cs2` | the maps' `.glb` (`map`) and `.layouts.json` (`layouts`) |
+| `--demos FOLDER` | none | demo tables (`demos` output, `--loose` or containers' tables); a map's are found by its name |
+| `--source pro\|public` | `public` | what the demos are; shown with every time in the app |
+| `-o`, `--out` | the levels folder | where `<map>.movemap.bin` goes |
+| `--game FOLDER`, `--source2viewer EXE` | as for `map` | for the map's player clips |
+| `--check` | off | for maps already written: how close the map's times come to the demos' (JSON a line); exit 1 when players beat the map by more than 10 % in more than 10 % of spots or place pairs |
+
+See [Movement maps](movement-maps.md). Printed while it works:
+
+```text
+de_x:
+  433,063 triangles (12,339 player clip) in 2.3 s
+  graph: 599,759 spots in 695 x 593 columns, 35.4 s
+  2,588 links players were seen to take beyond the mesh's (3+ player-rounds each)
+  54,318 spots reachable from the spawns
+  observed: 20 matches, 480 rounds, 2,500,000 samples, 6,400 spots, 2,300 place transits, 3.0 s
+  wrote levels/cs2/de_x.movemap.bin (0.55 MB) in 64.0 s
+```
+
 ## `scoreboard` - a match as text
 
 ```bash
