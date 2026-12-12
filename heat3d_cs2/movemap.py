@@ -809,7 +809,16 @@ def observe(r: Runs, g: Graph, source: str) -> Observed:
     if len(named):
         top = named.groupby("i")["place"].agg(lambda v: v.value_counts().index[0])
         place_of[top.index.to_numpy()] = top.to_numpy(np.uint8)
-    transits = _transit_table([_transits(r.run, r.t, r.place, r.cls)])
+    # Transits by the place of the square each sample is in, not the sample's own name: the game names a player's
+    # place only once they move onto another part of the map, so just after the round's start a player stands at
+    # the spawn still named where the last round ended - a minority the square's place outvotes.
+    sk = np.floor((r.lv[:, 2] - g.z0) / OBS).astype(np.int64) * ncx + np.floor((r.lv[:, 0] - g.x0) / OBS).astype(np.int64)
+    sb = np.floor(r.lv[:, 1] / BAND).astype(np.int64)
+    packed = keys["key"].to_numpy(np.int64) * 65536 + (keys["band"].to_numpy(np.int64) + 32768)
+    want = sk * 65536 + sb + 32768
+    at = np.clip(np.searchsorted(packed, want), 0, max(0, m - 1))
+    sample_place = np.where((m > 0) & (packed[at] == want), place_of[at].astype(np.int64), 255)
+    transits = _transit_table([_transits(r.run, r.t, sample_place, r.cls)])
     return Observed(ncx, keys["key"].to_numpy(np.uint32), keys["band"].to_numpy(np.int16), place_of, fastest, median, count,
                     r.places, transits, source, r.matches, r.rounds, len(r.t))
 

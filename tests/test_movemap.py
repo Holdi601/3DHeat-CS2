@@ -156,6 +156,21 @@ def test_first_arrivals_fastest_median_and_count(g):
     assert len(tr) == 1 and tr["n"][0] == 3 and tr["fastest"][0] == round(15 / 240 * 100)
 
 
+def test_a_stale_place_name_at_the_start_is_outvoted(g):
+    # Regression: the game names a player's place only once they move onto another part of the map, so a player put
+    # back at the spawn is still named where the last round ended for a moment; that made "anywhere -> spawn" in a
+    # tenth of a second. A fourth run stands in Bravo named Alpha for two samples, then Bravo.
+    rows = []
+    for run, delay in ((0, 0.0), (1, 0.0), (2, 1.0)):
+        for k in range(17):
+            x = 30 + 15 * k
+            rows.append((run, delay + k * 15 / 240, x, 0, 30, 0, 1, 0 if x < 150 else 1))
+    rows += [(3, k * 15 / 240, 255 - 3 * k, 0, 30, 0, 1, 0 if k < 2 else 1) for k in range(6)]
+    obs = mm.observe(L.runs_of(rows), g, "pro")
+    tr = obs.transits[obs.transits["cls"] == 0]
+    assert len(tr) == 1 and tr["n"][0] == 3
+
+
 def test_observed_links_add_what_players_did(g):
     # From the floor players get 100 up in one sample (a boost): never a link. Across the wall where there is no door,
     # three players move in one sample: ground the mesh has no floor for between, so a link.

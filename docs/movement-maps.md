@@ -56,7 +56,9 @@ round from the round's start (the freeze time's end), alive:
   the **fastest** and **median** first arrival, and **n** player-rounds;
 - per pair of call-out places (the `place` column), the fastest and median
   time from leaving one to entering one of the next six places visited (within
-  40 s), and n;
+  40 s), and n - a sample counts in the place of its square (the game names
+  a player's place only once they move onto another part of the map, so just
+  after the round's start the name is still last round's);
 - the call-out place of each square (the one most samples there name).
 
 A jump of more than 200 units between two samples (a respawn) starts a new
