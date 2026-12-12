@@ -138,6 +138,8 @@ def test_observed_links_add_what_players_did(g):
     for run in range(3):
         rows += [(10 + run, 0.0, 170, 0, 348, 0, 0, 255), (10 + run, 0.125, 150, 100, 348, 0, 0, 255)]
         rows += [(20 + run, 0.0, 390, 0, 150, 0, 0, 255), (20 + run, 0.125, 420, 0, 150, 0, 0, 255)]
+        # A long pause between two samples (a gap of 3 s) is no move at all: left out, and the rest still read.
+        rows += [(40 + run, 0.0, 30, 0, 30, 0, 0, 255), (40 + run, 3.0, 30, 0, 300, 0, 0, 255)]
     a, b, kind = mm.observed_links(L.runs_of(rows), g)
     ends = {(round(float(g.positions()[x][0])), round(float(g.positions()[y][0]))) for x, y in zip(a, b)}
     assert any(xa < 400 and xb > 412 for xa, xb in ends)

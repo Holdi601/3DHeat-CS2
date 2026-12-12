@@ -678,7 +678,7 @@ def observed_links(r: Runs, g: Graph) -> tuple[np.ndarray, np.ndarray, np.ndarra
     a_pt, b_pt = r.lv[ia], r.lv[ib]
     flat = np.linalg.norm((b_pt - a_pt)[:, [0, 2]], axis=1)
     ok = (dt > 0) & (dt <= 1.5) & (flat <= 300.0 * dt + rl.cell)
-    ia, sa, sb, a_pt, b_pt = ia[ok], spot[ia[ok]], spot[ib[ok]], a_pt[ok], b_pt[ok]
+    ia, sa, sb, a_pt, b_pt, dt = ia[ok], spot[ia[ok]], spot[ib[ok]], a_pt[ok], b_pt[ok], dt[ok]
     ok = sa != sb
     same, sa, sb, a_pt, b_pt, dt = ia[ok], sa[ok], sb[ok], a_pt[ok], b_pt[ok], dt[ok]
     dy = g.y[sb].astype(float) - g.y[sa].astype(float)
