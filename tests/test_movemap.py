@@ -84,6 +84,28 @@ def test_the_low_tunnel_is_crouched_through(g):
     assert mm.CROUCH in kinds
 
 
+def test_the_tower_is_climbed_by_its_ladder():
+    bare = L.graph(ladders=False)
+    top = mm.nearest_spot(bare, (288.0, 200.0, 348.0))
+    t, _ = mm.route(bare, [mm.nearest_spot(bare, L.SOURCE)], L.PROFILE)
+    assert top >= 0 and not math.isfinite(t[top])  # no way up without the ladder
+    boxes = mm.ladder_boxes(L.LADDER)
+    assert boxes.shape == (1, 6) and boxes[0].tolist() == [276, 0, 296, 300, 200, 300]
+    g = L.graph()
+    kinds = g.ex_kind[g.ex_kind == mm.LADDER]
+    assert len(kinds) == 2  # up and down
+    src = mm.nearest_spot(g, L.SOURCE)
+    t, prev = mm.route(g, [src], L.PROFILE)
+    top = mm.nearest_spot(g, (288.0, 200.0, 348.0))
+    foot = mm.nearest_spot(g, (288.0, 0.0, 280.0))
+    # Up the ladder at 200 a second plus getting on and off, after walking to its foot.
+    climb = t[top] - t[foot]
+    assert 1.0 + L.PROFILE.ladder_cost < climb < 1.0 + L.PROFILE.ladder_cost + 0.5
+    # Two ladders that share no corner are two ladders.
+    two = mm.ladder_boxes(np.concatenate([L.LADDER, L.box(0, 0, 0, 10, 50, 4)]))
+    assert len(two) == 2
+
+
 def test_edge_seconds():
     p = mm.Profile(speed=200.0)
     assert mm.edge_seconds(100, 0, mm.WALK, p) == pytest.approx(0.5)
@@ -91,6 +113,9 @@ def test_edge_seconds():
     assert mm.edge_seconds(100, 40, mm.JUMP, p) == pytest.approx(0.5 + p.jump_cost)
     # A long fall takes its fall time when that is longer than the run.
     assert mm.edge_seconds(12, -200, mm.DROP, p) == pytest.approx(math.sqrt(400 / 800) + p.drop_cost)
+    assert mm.edge_seconds(30, 200, mm.LADDER, p) == pytest.approx(30 / p.speed + 1.0 + p.ladder_cost)
+    slow = mm.Profile(speed=150.0)
+    assert mm.edge_seconds(0, -150, mm.LADDER, slow) == pytest.approx(1.0 + slow.ladder_cost)
     assert mm.start_seconds(p) == pytest.approx(200 / (2 * p.accel))
 
 

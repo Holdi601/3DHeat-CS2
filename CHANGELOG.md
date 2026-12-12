@@ -12,7 +12,7 @@
 - `movemap`: how fast players get anywhere on a map, as `<map>.movemap.bin` beside its level, for 3DHeat's
   tactics board (Fastest way). The walkable graph from the map's physics with its player clips (steps, crouching,
   jumps, crouch-jumps, drops by CS2's movement numbers), plus the moves players were seen to make that the mesh does
-  not show (gaps jumped, climbs; boosts never), trimmed to what the spawns reach; and from the demo tables
+  not show (gaps jumped, climbs; boosts never), ladders from the map's ladder collision, trimmed to what the spawns reach; and from the demo tables
   (`--demos`, `--source pro|public`) the fastest and median first arrival per square, side and class of gun with n,
   and per pair of call-out places. `--check` compares the map's times with the demos'. See docs/movement-maps.md.
 

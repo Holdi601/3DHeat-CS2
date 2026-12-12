@@ -41,7 +41,8 @@ def main() -> int:
                          "path": path[::-1] if math.isfinite(t[s]) else []}
     edges = [{"length": a, "dy": b, "kind": k, "seconds": mm.edge_seconds(a, b, k, L.PROFILE)}
              for a, b, k in ((12.0, 0.0, mm.WALK), (16.97, 0.0, mm.CROUCH), (24.0, 40.0, mm.JUMP), (24.0, 60.0, mm.CJUMP),
-                             (12.0, -100.0, mm.DROP), (24.0, -250.0, mm.HURT), (30.0, 100.0, mm.CLIMB))]
+                             (12.0, -100.0, mm.DROP), (24.0, -250.0, mm.HURT), (30.0, 100.0, mm.CLIMB),
+                             (30.0, 200.0, mm.LADDER), (30.0, -200.0, mm.LADDER))]
     reached = int(sum(1 for v in t if math.isfinite(v)))
     doc = {"profile": {"speed": L.PROFILE.speed}, "source": {"point": list(L.SOURCE), "spot": int(src)}, "targets": targets,
            "edges": edges, "reached": reached, "spots": g.count, "extra": int(len(g.ex_from)),

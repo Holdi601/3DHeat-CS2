@@ -51,10 +51,11 @@ MAGIC = b"H3DMOVE\0"
 VERSION = 1
 
 #: Edge kinds (high nibble of a link byte); 0 is no link.
-WALK, CROUCH, JUMP, CJUMP, DROP, HURT, CLIMB = 1, 2, 3, 4, 5, 6, 7
-#: CLIMB: higher than one crouch-jump, at most two, as players were seen to do it (two boxes, a ledge, a ladder;
-#: only ever a link players made, never one the mesh gives).
-KINDS = ["none", "walk", "crouch", "jump", "crouch-jump", "drop", "hurt-drop", "climb"]
+WALK, CROUCH, JUMP, CJUMP, DROP, HURT, CLIMB, LADDER = 1, 2, 3, 4, 5, 6, 7, 8
+#: CLIMB: higher than one crouch-jump, at most two, as players were seen to do it (two boxes, a ledge; only ever a
+#: link players made, never one the mesh gives). LADDER: from the floor at a ladder's foot to the floor at its top
+#: and back, from the map's ladder collision.
+KINDS = ["none", "walk", "crouch", "jump", "crouch-jump", "drop", "hurt-drop", "climb", "ladder"]
 #: Node flags.
 F_CROUCH = 1
 #: The eight neighbours, in the level's frame (x, z), counter-clockwise from +x.
@@ -428,6 +429,9 @@ class Profile:
     drop_cost: float = 0.1
     hurt_cost: float = 0.3
     gravity: float = 800.0
+    #: On a ladder: units a second up or down (never faster than the run speed), and getting on and off it.
+    ladder_speed: float = 200.0
+    ladder_cost: float = 0.3
 
 
 def edge_seconds(length: float, dy: float, kind: int, p: Profile) -> float:
@@ -441,6 +445,8 @@ def edge_seconds(length: float, dy: float, kind: int, p: Profile) -> float:
         return t + p.cjump_cost
     if kind == CLIMB:
         return t + 2 * p.cjump_cost
+    if kind == LADDER:
+        return t + abs(dy) / min(p.ladder_speed, p.speed) + p.ladder_cost
     if kind in (DROP, HURT):
         fall = math.sqrt(2.0 * max(0.0, -dy) / p.gravity)
         return max(t, fall) + (p.hurt_cost if kind == HURT else p.drop_cost)
@@ -707,6 +713,58 @@ def observed_links(r: Runs, g: Graph) -> tuple[np.ndarray, np.ndarray, np.ndarra
     return a, b, kind
 
 
+#: A ladder's floors: this far (game units) beside its foot or top, and this far below or above it.
+LADDER_REACH = 40.0
+LADDER_BELOW = 64.0
+LADDER_ABOVE = 32.0
+
+
+def ladder_boxes(tris: np.ndarray) -> np.ndarray:
+    """Each ladder's bounds [k, 6] (x0, y0, z0, x1, y1, z1): the ladder triangles split where they share no corner."""
+    if not len(tris):
+        return np.zeros((0, 6))
+    key = np.round(tris.reshape(-1, 3) * 2).astype(np.int64)
+    _, corner = np.unique(key, axis=0, return_inverse=True)
+    corner = corner.reshape(-1, 3)
+    parent = np.arange(corner.max() + 1)
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for a, b, c in corner:
+        ra, rb, rc = root(a), root(b), root(c)
+        parent[rb] = ra
+        parent[root(rc)] = ra
+    part = np.array([root(c[0]) for c in corner])
+    out = []
+    for p in np.unique(part):
+        pts = tris[part == p].reshape(-1, 3)
+        out.append(np.r_[pts.min(axis=0), pts.max(axis=0)])
+    return np.array(out)
+
+
+def ladder_links(g: Graph, boxes: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Up and down each ladder: the nearest floor beside its foot to the nearest beside its top, where both are
+    there and further apart than a jump."""
+    pos = g.positions()
+    a, b = [], []
+    for x0, y0, z0, x1, y1, z1 in boxes:
+        flat = np.hypot(np.maximum(0, np.maximum(x0 - pos[:, 0], pos[:, 0] - x1)),
+                        np.maximum(0, np.maximum(z0 - pos[:, 2], pos[:, 2] - z1)))
+        ends = []
+        for y, below, above in ((y0, LADDER_BELOW, LADDER_ABOVE), (y1, LADDER_BELOW * 0.75, LADDER_ABOVE)):
+            near = np.nonzero((flat <= LADDER_REACH) & (pos[:, 1] >= y - below) & (pos[:, 1] <= y + above))[0]
+            ends.append(int(near[np.lexsort((np.abs(pos[near, 1] - y), flat[near]))[0]]) if len(near) else -1)
+        foot, top = ends
+        if foot >= 0 and top >= 0 and g.y[top] - g.y[foot] > g.rules.jump:
+            a += [foot, top]
+            b += [top, foot]
+    return np.array(a, dtype=np.int64), np.array(b, dtype=np.int64), np.full(len(a), LADDER, dtype=np.uint8)
+
+
 def observe(r: Runs, g: Graph, source: str) -> Observed:
     """First arrivals from the round's start per observation spot, side and class, and place-to-place transits."""
     import pandas as pd
@@ -880,9 +938,9 @@ def read(path: str | Path) -> tuple[dict, Graph, Observed | None]:
 PHYSICS_SKIP = re.compile(r"sky|grenadeclip", re.I)
 
 
-def physics_triangles(tool: Path, vpk: Path, tmp: Path) -> tuple[np.ndarray, int]:
+def physics_triangles(tool: Path, vpk: Path, tmp: Path) -> tuple[np.ndarray, int, np.ndarray]:
     """The map's physics in the level's frame, player clips included (sky and grenade-only clips left out): triangles
-    [n, 3, 3] and how many of them are clips."""
+    [n, 3, 3], how many of them are clips, and the ladders' triangles [k, 3, 3] (also in the first)."""
     import subprocess
 
     from . import glb, mapexport
@@ -894,7 +952,7 @@ def physics_triangles(tool: Path, vpk: Path, tmp: Path) -> tuple[np.ndarray, int
     if run.returncode != 0 or not found:
         raise RuntimeError(f"Source2Viewer did not export {stem}'s physics:\n{run.stdout[-800:]}{run.stderr[-800:]}")
     doc, blob = glb.read(found[0])
-    out, clips = [], 0
+    out, clips, ladders = [], 0, []
     for node, extras, gl, tri in glb.meshes(doc, blob, extras=True):
         interact = [str(i).lower() for i in (extras or {}).get("InteractAs") or []]
         name = node.lower()
@@ -906,9 +964,11 @@ def physics_triangles(tool: Path, vpk: Path, tmp: Path) -> tuple[np.ndarray, int
         lv = mapexport.to_viewer(mapexport.to_game(gl))
         out.append(lv[tri])
         clips += len(tri) if is_clip else 0
+        if "ladder" in name or "ladder" in interact:
+            ladders.append(lv[tri])
     if not out:
         raise RuntimeError(f"{stem}'s physics has no triangles")
-    return np.concatenate(out), clips
+    return np.concatenate(out), clips, (np.concatenate(ladders) if ladders else np.zeros((0, 3, 3)))
 
 
 def level_triangles(level: Path) -> np.ndarray:
@@ -951,16 +1011,21 @@ def build(map_name: str, out: Path, level: Path | None, tables: list[Path], sour
         vpk = me.find_vpk(map_name, game)
         tool = me.find_source2viewer(source2viewer)
         with tempfile.TemporaryDirectory() as tmp:
-            tris, clips = physics_triangles(tool, vpk, Path(tmp))
+            tris, clips, ladder_tris = physics_triangles(tool, vpk, Path(tmp))
     except (FileNotFoundError, RuntimeError) as e:
         if level is None or not level.is_file():
             raise
         log(f"  {e.__class__.__name__}: {str(e).splitlines()[0]} - using the level's collision scene (no player clips)")
         tris, clips, geometry = level_triangles(level), 0, "collision"
+        ladder_tris = np.zeros((0, 3, 3))
     log(f"  {len(tris):,} triangles ({clips:,} player clip) in {time.time() - t0:.1f} s")
     t1 = time.time()
     g = bake(tris)
     log(f"  graph: {g.count:,} spots in {g.nx} x {g.nz} columns, {time.time() - t1:.1f} s")
+    boxes = ladder_boxes(ladder_tris)
+    a, b, kind = ladder_links(g, boxes)
+    g = g.with_links(a, b, kind)
+    log(f"  {len(boxes)} ladders, {len(a) // 2} with a floor at both ends")
     runs = load_runs(tables, map_name, log=lambda s: None) if tables else None
     if runs is not None:
         a, b, kind = observed_links(runs, g)

@@ -2,7 +2,8 @@
 A made-up level for the movement map, in the level's frame (x, y up, z), game
 units: a 480 x 480 floor with a box to jump onto (40 high), one to
 crouch-jump onto (60), one too high for either (100, only to drop from), a
-wall with a door, and a low tunnel one crouches through. Small enough to know
+wall with a door, a low tunnel one crouches through, and a 200 high tower
+one gets onto only by its ladder. Small enough to know
 every answer; the same level writes the parity fixture the viewer's tests read
 (`tools/movemap_parity.py`).
 """
@@ -36,12 +37,19 @@ def level() -> np.ndarray:
         box(400, 0, 288, 412, 160, 480),
         # A tunnel through the wall's south part: its roof 60 above the floor (crouch only), z 96..168.
         box(420, 60, 96, 480, 72, 168),
+        box(240, 0, 300, 336, 200, 396),  # a tower, only climbed by its ladder
+        LADDER,
     ]
     return np.concatenate(parts)
 
 
-def graph() -> mm.Graph:
-    return mm.bake(level(), bounds=(0, 0, 480, 480))
+#: The tower's ladder, on its south face (a thin solid box, as the game's ladder collision is).
+LADDER = box(276, 0, 296, 300, 200, 300)
+
+
+def graph(ladders: bool = True) -> mm.Graph:
+    g = mm.bake(level(), bounds=(0, 0, 480, 480))
+    return g.with_links(*mm.ladder_links(g, mm.ladder_boxes(LADDER))) if ladders else g
 
 
 #: The parity case: from this point, at this profile, the seconds to these points.
@@ -53,6 +61,7 @@ TARGETS = {
     "past the door": (444.0, 0.0, 252.0),
     "in the tunnel": (444.0, 0.0, 132.0),
     "under the 100 box's edge": (180.0, 0.0, 348.0),
+    "on the tower": (288.0, 200.0, 348.0),
 }
 PROFILE = mm.Profile(speed=250.0)
 

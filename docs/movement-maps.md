@@ -37,10 +37,14 @@ installed, the level's own `collision` scene is used, which has no clips.
    become links: from one sample on the ground to the next on the ground of
    the same player-round, where the rise or fall is more than a step or the
    ground between has no floor, made by at least 3 player-rounds. Up to two
-   crouch-jumps high it is a climb (two boxes, a ladder) when it took at least
+   crouch-jumps high it is a climb (two boxes, a ledge) when it took at least
    0.6 s; anything higher or quicker is a boost off a team-mate and never a
    link.
-5. Only what the spawns (`<map>.layouts.json`) reach is kept.
+5. **Ladders** come from the map's ladder collision (the physics group whose
+   surface is `ladder`): each ladder (its triangles that share corners) links
+   the nearest floor within 40 units beside its foot to the nearest beside its
+   top, both ways, where they are more than a jump apart.
+6. Only what the spawns (`<map>.layouts.json`) reach is kept.
 
 ## What players did
 
@@ -65,7 +69,8 @@ estimate and says how many there were.
 
 At a run speed v (250 units a second with the knife out, the weapon's own
 otherwise): a walk link takes its length / v; crouching its length /
-(0.34 v); a jump adds 0.25 s, a crouch-jump 0.35 s, a climb 0.7 s; a drop
+(0.34 v); a jump adds 0.25 s, a crouch-jump 0.35 s, a climb 0.7 s; a ladder adds its
+height at 200 units a second (at most v) plus 0.3 s to get on and off; a drop
 takes the longer of the run and the fall (sqrt(2 h / 800)) plus 0.1 s (0.3 s
 for a hurting one); getting up to speed from standing adds v / (2 x 5.5 v).
 
@@ -89,7 +94,7 @@ were), u32 length and one zlib stream, little-endian:
 | floor height (the level's y) | f32 | spots |
 | flags (1: crouch only) | u8 | spots |
 | links to the 8 neighbours (+x, +x+z, +z, -x+z, -x, -x-z, -z, +x-z): low 4 bits the floor's place in its column, high 4 bits the kind (1 walk, 2 crouch, 3 jump, 4 crouch-jump, 5 drop, 6 hurting drop) | u8 | spots x 8 |
-| links beyond the neighbours: from, to, kind (also 7 climb) | u32, u32, u8 | `extra` |
+| links beyond the neighbours: from, to, kind (also 7 climb, 8 ladder) | u32, u32, u8 | `extra` |
 | observed squares: square index, height band, place | u32, i16, u8 | `observed.spots` |
 | fastest, median (hundredths of a second, 65535 none), n | u16 each | sides x classes x squares, three times |
 | place transits: from, to, class, pad, fastest, median, n | u8 x 4, u16 x 3 | `observed.transits` |
