@@ -88,8 +88,9 @@ USERCMD = [
 #: What one parser call may hold, in bytes: a number costs CELL bytes a row (the parser's own values and the
 #: table it hands over, measured on 2026 pro demos at 16-23), a list or text about OBJECT times that. The
 #: players' properties are read in windows of ticks, the grenades' (which the parser gives only whole) in
-#: fewer properties at a time the longer the demo. A converter in a 4 GB container stays within it so.
-BUDGET = 800 << 20
+#: fewer properties at a time the longer the demo. A converter in a 4 GB container stays within it so (3.7 GB
+#: with the file cache at 800 MB on a 450 MB pro demo: 600 leaves room for longer ones).
+BUDGET = 600 << 20
 CELL = 16
 #: Ticks per window of the players' properties.
 WINDOW = 20_000
