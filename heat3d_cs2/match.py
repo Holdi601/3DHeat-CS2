@@ -1125,8 +1125,8 @@ def _states(rows: pd.DataFrame) -> pd.DataFrame:
     Every row of a player's carries their state at the time, as their last
     position sample up to it had it: helmet, defuser, armour, scoped, utility
     count, the weapon in hand (`state_*`), and flashed from the blinds that
-    hit them. Events also get the inventory, money and equipment value where
-    they have none of their own.
+    hit them. Events also get the inventory, the agent, money and equipment
+    value where they have none of their own.
     """
     rows = rows.reset_index(drop=True)
     n = len(rows)
@@ -1164,6 +1164,10 @@ def _states(rows: pd.DataFrame) -> pd.DataFrame:
     rows["state_utility"] = np.where(has, count, np.nan)
     rows["state_weapon"] = np.where(has, rows["weapon"].fillna("").astype(str).to_numpy()[pick], "")
     rows["inventory"] = np.where((inventory == "") & has, held, inventory)
+    if "agent" in rows:
+        # The agent worn, so a figure stays the same model through a player's shots and hits.
+        agent = rows["agent"].fillna("").astype(str).to_numpy()
+        rows["agent"] = np.where((agent == "") & has, agent[pick], agent)
     for column in ("money", "equipment"):
         v = rows[column].to_numpy(dtype=float)
         rows[column] = np.where(np.isnan(v) & has, taken(column), v)

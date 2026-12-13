@@ -15,6 +15,7 @@ import math
 import numpy as np
 import pandas as pd
 
+from . import agents
 from .demo import PROFILE_FIELDS, SAMPLE_FIELDS, STATE_FIELDS
 
 #: Events the match is built from, or read into rows of their own by `match` - not read again here.
@@ -46,7 +47,7 @@ PROJECTILES = {
 }
 
 #: The sampled players' extra columns that are text, not numbers.
-TEXT_SAMPLES = {"spottedBy", "inventory"}
+TEXT_SAMPLES = {"spottedBy", "inventory", "agent"}
 
 #: The extra columns the rows gain here, besides the sampled players' (SAMPLE_COLUMNS).
 EXTRA_TEXT = ["detail", "hitgroup", "assister", "text", "hitFrom", "attackerSide", "wallSurfaces"]
@@ -92,6 +93,8 @@ def sample_columns(live: pd.DataFrame) -> dict[str, object]:
             punch = [v if isinstance(v, (list, np.ndarray)) and len(v) >= 2 else (np.nan, np.nan) for v in col]
             out["punchPitch"] = np.array([float(p[0]) for p in punch])
             out["punchYaw"] = np.array([float(p[1]) for p in punch])
+        elif column == "agent":
+            out[column] = [agents.agent_of(v) for v in col]
         elif column in TEXT_SAMPLES:
             out[column] = ["|".join(str(x) for x in v) if isinstance(v, (list, np.ndarray)) else "" for v in col]
         else:

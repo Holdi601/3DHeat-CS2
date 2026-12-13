@@ -83,6 +83,8 @@ string. Numeric columns are null where a row has no value.
 | `zoom`, `duck`, `moveType` | | the scope's zoom level, how far crouched (0-1), the game's movement type; positions |
 | `spottedBy` | string | the Steam IDs of the enemies who see this player, `\|`-separated; positions |
 | `inventory` | string | everything the player carries, `\|`-separated; positions |
+| `agent` | string | the agent (player model) worn, by its model's file name as the CS2 model pack files it (`ctm_sas`, `tm_phoenix_varianta`), read from the pawn's model and named where the install or the factions' name patterns know it, else empty (since 1.11.0); positions, and events from the player's last sample |
+| `agentItem` | int32 | the loadout's agent item (its definition index; `5036` and `5037` are the T and CT defaults, which wear the map's own agent); positions |
 | `ammo`, `ammoReserve`, `shotsFired` | int16 | the held weapon's magazine and reserve; shots in the current burst; positions |
 | `punchPitch`, `punchYaw` | float32 | the recoil's aim punch, degrees; positions |
 | `ping` | int16 | milliseconds; positions |
@@ -99,7 +101,7 @@ string. Numeric columns are null where a row has no value.
 
 Which player a row names, where it stands, and which columns it fills.
 `match`, `map`, `round`, `roundId`, `phase`, `time`, `roundTime`, `event`,
-`won`, `roundEndReason` and `buy` are filled on every row (`matchWon` where the match's winner is known); `inventory`, `money`, `equipment` and
+`won`, `roundEndReason` and `buy` are filled on every row (`matchWon` where the match's winner is known); `inventory`, `agent`, `money`, `equipment` and
 the `state_*` columns on every row naming a player (events take them from the
 player's last position sample).
 

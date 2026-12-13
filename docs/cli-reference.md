@@ -293,6 +293,8 @@ Read from a conversion of the tests' synthetic demo. What each column means:
 | `spotted` | int8 |
 | `spottedBy` | dictionary<values=string, indices=int32, ordered=0> |
 | `inventory` | dictionary<values=string, indices=int32, ordered=0> |
+| `agent` | dictionary<values=string, indices=int32, ordered=0> |
+| `agentItem` | int32 |
 | `ammo` | int16 |
 | `ammoReserve` | int16 |
 | `shotsFired` | int16 |

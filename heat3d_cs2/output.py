@@ -65,7 +65,7 @@ INT16 = {"round", "health", "armor", "armorDamage", "penetrated", "ammo", "ammoR
          "objectiveTotal", "aceRoundsTotal", "threeKillRoundsTotal", "mvps", "score", "state_utility", "earn_round_cs2",
          "wallCount", "wallGrates"}
 INT32 = {"money", "equipment", "entity", "damageTotal", "utilityDamageTotal", "aliveTimeTotal", "moneySavedTotal",
-         "cashSpent", "cashSpentTotal", "roundStartEquipment"}
+         "cashSpent", "cashSpentTotal", "roundStartEquipment", "agentItem"}
 FLOAT64 = {"time"}
 #: 0/1 flags, stored as int8.
 FLAGS = {"wallbang", "headshot", "opening", "traded", "noscope", "attackerBlind", "won", "matchWon", "throughSmoke", "helmet", "defuser",

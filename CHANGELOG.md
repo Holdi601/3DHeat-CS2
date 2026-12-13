@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.11.0
+
+- `demos`: every player's agent (player model) as the `agent` column: the pawn's model id (the game's hash of the
+  model's name) turned back into the model's file name (`ctm_sas`, `tm_phoenix_varianta`), the key the CS2 model
+  pack files the agent under, so 3DHeat draws each player as the agent they wore. Names come from the install's
+  agent models where it is found, else from the factions' name patterns; an unknown model stays empty. Events
+  take the agent of the player's last sample. `agentItem` is the loadout's agent item (5036/5037: the defaults,
+  which wear the map's own agent).
+
 ## 1.10.4
 
 - `demos`: 2026 pro demos convert in well under half the time again. The parser panics on a few properties of the

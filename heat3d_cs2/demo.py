@@ -84,6 +84,10 @@ SAMPLE_FIELDS = {
     "cash_spent_this_round": "cashSpent",
     "total_cash_spent": "cashSpentTotal",
     "round_start_equip_value": "roundStartEquipment",
+    # The agent worn: the pawn's model (its file name, `agents.py`) and the loadout's agent item (its definition
+    # index; the two defaults, 5036 T and 5037 CT, wear the map's own model).
+    "CCSPlayerPawn.CBodyComponentBaseAnimGraph.m_hModel": "agent",
+    "CCSPlayerController.m_nPawnCharacterDefIndex": "agentItem",
 }
 
 #: What stays the same for a player through a match: read with the samples, kept once per player.
