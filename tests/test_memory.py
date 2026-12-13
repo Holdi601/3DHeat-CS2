@@ -124,6 +124,33 @@ def test_props_hold_one_parser_table_at_a_time(monkeypatch):
     assert {"m_iHealth", "Grenade.m_nBounces", "Grenade.m_vecVelocity"} <= names
 
 
+def test_a_property_that_panics_in_one_window_is_read_alone_in_the_next(monkeypatch):
+    """Without this a panicking property broke a big batch in every window: each split is another pass over the demo."""
+    import demoparser2
+
+    class Panic(BaseException):
+        pass
+
+    class Odd(Parser):
+        def list_updated_fields(self):
+            return Parser.list_updated_fields(self) + ["m_flOdd"] + [f"m_flN{k}" for k in range(40)]
+
+        def parse_ticks(self, props, ticks=None):
+            if ticks is not None and len(ticks) > 2 and "m_flOdd" in props:
+                self.calls += 1
+                raise Panic("index out of bounds")
+            return Parser.parse_ticks(self, props, ticks)
+
+    made = []
+    monkeypatch.setattr(demoparser2, "DemoParser", lambda path: made.append(Odd(path, last=5 * keep.WINDOW + 99)) or made[-1])
+    unread: list[str] = []
+    list(keep.read_props("x.dem", unread))
+    p = made[0]
+    # Window 1: one big batch fails and splits (a few calls); windows 2-6: the odd one alone, one call each.
+    assert "m_flOdd" in unread and "m_flN3" not in unread
+    assert p.calls <= 40, p.calls  # 1.10.3: 92 (the odd one in a big batch, split again in every window)
+
+
 def test_view_reads_its_ticks_in_windows_and_keeps_a_window_the_parser_panics_on(monkeypatch):
     import demoparser2
 

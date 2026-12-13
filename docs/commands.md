@@ -151,9 +151,9 @@ The sidecars take longer than the table: every property the parser reads is
 read at every tick, a window of ticks at a time, and the grenades' as few
 properties at a time as their rows need (each parser call's table is let go
 before the next one), then the demo is walked once more for its frames and
-messages. A long 2026 pro demo (about 450 MB) takes about ten minutes on a
-desktop (45 on 1.5 cores) and stays under 4 GB of memory per job; the view
-rows are read a window of ticks at a time too.
+messages. A long 2026 pro demo (about 500 MB) takes about ten minutes on a
+desktop (about an hour on 1.5 slow cores) and stays under 4 GB of memory per
+job; the view rows are read a window of ticks at a time too.
 
 ## `view` - only the view sidecar
 

@@ -382,12 +382,13 @@ def _trim() -> None:
 _LIBC = None
 
 
-def _passes(read, batches: list[list[str]], unread: list[str]):
+def _passes(read, batches: list[list[str]], unread: list[str], panicked: list[str] | None = None):
     """
     `read(batch)` for each batch: the batch and the properties the parser
     gave. One it does not give is unread; a batch it fails on is split until
-    the failing ones are alone. The caller lets go of a table before taking
-    the next: only one parser call's table is held at a time.
+    the failing ones are alone (those also go to `panicked`). The caller lets
+    go of a table before taking the next: only one parser call's table is held
+    at a time.
     """
     stack = list(reversed(batches))
     while stack:
@@ -401,6 +402,8 @@ def _passes(read, batches: list[list[str]], unread: list[str]):
                 raise
             if len(batch) == 1:
                 unread.append(batch[0])
+                if panicked is not None:
+                    panicked.append(batch[0])
             else:
                 stack += [batch[len(batch) // 2 :], batch[: len(batch) // 2]]
             continue
@@ -410,16 +413,36 @@ def _passes(read, batches: list[list[str]], unread: list[str]):
         del df
 
 
-def _weights(parser, props: list[str], ticks: list[int]) -> dict[str, int]:
-    """Each property's weight, from what the parser gives for it at a few ticks: objects are heavy."""
-    try:
-        df = parser.parse_ticks(props, ticks=ticks)
-    except BaseException as e:  # noqa: BLE001 - unknown (or the parser panicked): every property counts as heavy
-        if isinstance(e, (KeyboardInterrupt, SystemExit)):
-            raise
-        return {}
-    # One it gives nothing for here is mostly one it gives nothing for at all (or only for grenades): light.
-    return {c: (OBJECT if df[c].dtype == object else 1) if c in df else 2 for c in props}
+def _weights(parser, props: list[str], ticks: list[int], panicked: list[str] | None = None) -> dict[str, int]:
+    """
+    Each property's weight, from what the parser gives for it at a few ticks:
+    objects are heavy. A probe the parser panics on is split until the
+    failing properties are alone (they go to `panicked`, typed by the game's
+    prefix like the grenades'): one panicking property must not make every
+    property count as heavy. (1.10.3 did that on 2026 pro demos: 6 properties
+    a call instead of ~50, about 1,150 full passes over the demo instead of
+    ~150, most of an hour a map in a 1.5-CPU container.)
+    """
+    out: dict[str, int] = {}
+    stack = [list(props)]
+    while stack:
+        batch = stack.pop()
+        try:
+            df = parser.parse_ticks(batch, ticks=ticks)
+        except BaseException as e:  # noqa: BLE001 - the parser panics on some properties at some ticks
+            if isinstance(e, (KeyboardInterrupt, SystemExit)):
+                raise
+            if len(batch) == 1:
+                out[batch[0]] = 2 if _NUMBER.search(batch[0]) else OBJECT
+                if panicked is not None:
+                    panicked.append(batch[0])
+            else:
+                stack += [batch[len(batch) // 2 :], batch[: len(batch) // 2]]
+            continue
+        # One it gives nothing for here is mostly one it gives nothing for at all (or only for grenades): light.
+        out.update({c: (OBJECT if df[c].dtype == object else 1) if c in df else 2 for c in batch})
+        del df
+    return out
 
 
 def _grenade_weight(prop: str, seen: int | None) -> int:
@@ -497,7 +520,10 @@ def read_props(path: str | Path, unread: list[str], last_tick: int | None = None
     player = [f for f in listed if f not in set(grenade + rules + teams)] + USERCMD
     if last_tick is None:
         last_tick = int(parser.parse_ticks(["team_num"])["tick"].max())
-    weight = _weights(parser, listed + USERCMD, [last_tick // 2, last_tick // 2 + 1])
+    # Properties the parser panics on (at the probe's ticks, or alone in a window): read in a batch of their own
+    # in every window, so they never make a big batch fail and split (each split is another pass over the demo).
+    suspect: list[str] = []
+    weight = _weights(parser, listed + USERCMD, [last_tick // 2, last_tick // 2 + 1], suspect)
     # A property missing from one window can be there in the next: unread is what no call gave.
     missed: list[str] = []
     got: set[str] = set()
@@ -509,7 +535,10 @@ def read_props(path: str | Path, unread: list[str], last_tick: int | None = None
         def window(b, ticks=ticks, extra=("entity_id",)):
             return parser.parse_ticks(b + list(extra), ticks=ticks)
 
-        for batch, df in _passes(window, _batches(player, weight, rows, BASE_TICKS), missed):
+        odd = set(suspect)
+        batches = _batches([x for x in player if x not in odd], weight, rows, BASE_TICKS)
+        batches += _batches([x for x in player if x in odd], weight, rows, BASE_TICKS)
+        for batch, df in _passes(window, batches, missed, suspect):
             got.update(batch)
             table, per_tick = _player_table(batch, df, start, len(ticks))
             del df
@@ -519,7 +548,9 @@ def read_props(path: str | Path, unread: list[str], last_tick: int | None = None
 
         for group in (rules, teams):
             read = lambda b, ticks=ticks: parser.parse_ticks(b + ["team_num"], ticks=ticks)  # noqa: E731
-            for batch, df in _passes(read, _batches(group, weight, rows, BASE_TICKS), missed):
+            gb = _batches([x for x in group if x not in odd], weight, rows, BASE_TICKS)
+            gb += _batches([x for x in group if x in odd], weight, rows, BASE_TICKS)
+            for batch, df in _passes(read, gb, missed, suspect):
                 got.update(batch)
                 table = _group_table(batch, df, start, group is rules)
                 del df

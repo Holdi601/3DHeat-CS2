@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.10.4
+
+- `demos`: 2026 pro demos convert in well under half the time again. The parser panics on a few properties of the
+  2026 game builds; when it did so on the first quick look at the demo, 1.10.3 counted every property as heavy and
+  read six at a time, about 1,150 full passes over a long demo (two hours and more on 1.5 CPUs). The quick look is
+  now split until the failing properties are alone, the others keep their real weight, and the failing ones are
+  read in a batch of their own in every window, so they no longer make big batches fail and split. The table and
+  sidecars are the same as before.
+
 ## 1.10.3
 
 - `demos`: long 2026 pro demos convert within 4 GB of memory again (they needed almost 8 GB, and a converter in a
