@@ -8,6 +8,9 @@
   now split until the failing properties are alone, the others keep their real weight, and the failing ones are
   read in a batch of their own in every window, so they no longer make big batches fail and split. The table and
   sidecars are the same as before.
+- `demos`: `HEAT3D_CS2_BUDGET_MB` sets what one parser call may hold (default 600, as before). The grenades of a
+  long match need one pass over the demo per property at 600 MB (~240 passes, half a match's time); with more
+  memory per job (3000: ~5.5 GB at the peak) about ten.
 
 ## 1.10.3
 

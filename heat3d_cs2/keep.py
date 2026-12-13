@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
 import struct
 import sys
@@ -89,8 +90,10 @@ USERCMD = [
 #: table it hands over, measured on 2026 pro demos at 16-23), a list or text about OBJECT times that. The
 #: players' properties are read in windows of ticks, the grenades' (which the parser gives only whole) in
 #: fewer properties at a time the longer the demo. A converter in a 4 GB container stays within it so (3.7 GB
-#: with the file cache at 800 MB on a 450 MB pro demo: 600 leaves room for longer ones).
-BUDGET = 600 << 20
+#: with the file cache at 800 MB on a 450 MB pro demo: 600 leaves room for longer ones). With more memory per job,
+#: HEAT3D_CS2_BUDGET_MB raises it: the grenades of a long demo (3-4 million rows) fit one number property a call
+#: at 600 MB (about 240 passes over the demo, half the time of a match) and about 50 at 3,000 MB (peak ~2.5 GB more).
+BUDGET = max(100, int(os.environ.get("HEAT3D_CS2_BUDGET_MB") or 600)) << 20
 CELL = 16
 #: Ticks per window of the players' properties.
 WINDOW = 20_000

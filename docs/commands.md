@@ -154,6 +154,12 @@ before the next one), then the demo is walked once more for its frames and
 messages. A long 2026 pro demo (about 500 MB) takes about ten minutes on a
 desktop (about an hour on 1.5 slow cores) and stays under 4 GB of memory per
 job; the view rows are read a window of ticks at a time too.
+`HEAT3D_CS2_BUDGET_MB` (default 600) is what one parser call may hold. The
+grenades come from the parser only whole (every grenade's every tick, 3-4
+million rows on a long match), so at 600 MB each of their ~240 properties is
+a pass over the demo of its own, about half the time of a match. Where a job
+has more memory, `HEAT3D_CS2_BUDGET_MB=3000` reads them ~20 at a time (a job
+then peaks about 2.5 GB higher, ~5.5 GB).
 
 ## `view` - only the view sidecar
 

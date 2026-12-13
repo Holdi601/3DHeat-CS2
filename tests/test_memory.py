@@ -11,6 +11,7 @@ process pool.
 
 import os
 import weakref
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -201,3 +202,16 @@ def test_a_match_whose_process_dies_does_not_take_the_others_down(capsys, jobs):
     assert "a: ok t" in out and "b: ok t" in out
     assert f"dies: failed - {cli.DIED}" in out
     assert cli.each(_work, {"dies": []}, 1, "t") == 1
+
+
+def test_more_memory_per_job_reads_the_grenades_in_fewer_calls():
+    import subprocess
+    import sys
+
+    code = "import heat3d_cs2.keep as k; print(k.BUDGET >> 20, len(k._batches([f'Grenade.m_nA{i}' for i in range(237)], dict.fromkeys([f'Grenade.m_nA{i}' for i in range(237)], 2), 3_442_069, k.BASE_GRENADES)))"
+    root = str(Path(__file__).resolve().parents[1])
+    run = lambda env: subprocess.run([sys.executable, "-c", code], cwd=root, env=env, capture_output=True, text=True, check=True).stdout.split()  # noqa: E731
+    base = {k: v for k, v in os.environ.items() if k != "HEAT3D_CS2_BUDGET_MB"}
+    assert run(base) == ["600", "237"]  # a 4 GB container: one number property a call on a long 2026 pro demo
+    big, n = run(dict(base, HEAT3D_CS2_BUDGET_MB="3000"))
+    assert big == "3000" and int(n) <= 10
