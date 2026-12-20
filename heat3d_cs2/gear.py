@@ -445,6 +445,8 @@ def game_levels(kind: str, meshes: list, info: dict | None, cls: str = "", model
         v = to_frame(v)
         if kind == "person":
             lift = float(v[:, 1].min()) if lift is None else lift  # stands on its feet (the finest level's)
+            if frame is not None:
+                frame.setdefault("lift", lift)
         out.append((src, {"hull": (_placed(v, kind, cls, model, lift), f)}))
         if frame is not None and "fn" not in frame:
             # The same placing for the materials (s2tex.Painter), from Source2Viewer's frame; only the finest
@@ -517,6 +519,54 @@ def hit_regions(meshes: list) -> list:
     return out
 
 
+def node_worlds(path: Path) -> dict[str, np.ndarray]:
+    """Every node of a glb by name with its world matrix (4x4, glTF frame): the skeleton's joints as exported."""
+    b = path.read_bytes()
+    n = struct.unpack("<I", b[12:16])[0]
+    g = json.loads(b[20:20 + n])
+    out: dict[str, np.ndarray] = {}
+
+    def local(nd: dict) -> np.ndarray:
+        if "matrix" in nd:
+            return np.array(nd["matrix"], np.float64).reshape(4, 4).T
+        x, y, z, w = nd.get("rotation", [0, 0, 0, 1])
+        m = np.eye(4)
+        m[:3, :3] = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                              [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                              [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]]) * np.array(
+            nd.get("scale", [1, 1, 1]))
+        m[:3, 3] = nd.get("translation", [0, 0, 0])
+        return m
+
+    def walk(i: int, m: np.ndarray, depth: int = 0) -> None:
+        nd = g["nodes"][i]
+        m = m @ local(nd)
+        out.setdefault(nd.get("name", ""), m)
+        for c in nd.get("children", []) if depth < 512 else []:
+            walk(c, m, depth + 1)
+
+    for r in g.get("scenes", [{}])[g.get("scene", 0)].get("nodes", []):
+        walk(r, np.eye(4))
+    return out
+
+
+def agent_rig(path: Path, lift: float | None) -> dict | None:
+    """
+    An agent's `rig` (rig.py): its skeleton's joints as the glTF export writes them, in the figure frame and stood on
+    its feet like the mesh (`lift`). The export is written without animations, in the model's bind pose, so the pose
+    is named by its arms: `tpose` or `apose`. None where the skeleton is not a person's.
+    """
+    from . import rig
+
+    def frame(p: np.ndarray) -> np.ndarray:
+        v = to_frame(np.asarray(p, np.float64))
+        v[:, 1] -= lift or 0.0
+        return v
+
+    pts, bones = rig.points_from_bones(node_worlds(path), frame)
+    return rig.rig_block(pts, bones, pose=rig.bind_pose_name(pts), armed=False)
+
+
 def unit_parts(kind: str, meshes: list, cls: str = "", model: str = "", frame: dict | None = None) -> dict:
     if kind == "person":
         keep = [(v, f) for n, v, f in meshes if not _SKIP_AGENT.search(n.rsplit(".", 1)[-1])]
@@ -533,6 +583,8 @@ def unit_parts(kind: str, meshes: list, cls: str = "", model: str = "", frame: d
     lift = float(v[:, 1].min()) if kind == "person" else None  # stands on its feet
     if frame is not None:
         frame["fn"] = lambda g: _placed(to_frame(g), kind, cls, model, lift)
+        if lift is not None:
+            frame["lift"] = lift
     return {"hull": (_placed(v, kind, cls, model, lift), f)}
 
 
@@ -618,6 +670,7 @@ def run_models(game: str | None, out: str | None, s2v: str | None, only: list[st
                 info = model_info(tool, csgo / "pak01_dir.vpk", inner)
                 frame: dict = {}
                 levels = game_levels(it["kind"], _read_glb(glb), info, it["class"], inner, frame)
+                rig = agent_rig(glb, frame.get("lift")) if it["kind"] == "person" else None
                 painter = _painter(glb, tmp, frame, tool, csgo / "pak01_dir.vpk")
                 phys = glb.with_name(glb.stem + "_physics.glb")
                 dm = hit_regions(_read_glb(phys)) if it["kind"] == "person" and phys.is_file() else None
@@ -628,7 +681,8 @@ def run_models(game: str | None, out: str | None, s2v: str | None, only: list[st
                         shutil.rmtree(f, ignore_errors=True)
                 domain = "person" if it["kind"] == "person" else "item"
                 e = pack.add(uid, {}, domain, it["class"], key=it["key"], fingerprint=fp, dm=dm, levels=levels,
-                             extra={"name": it["name"], "nation": it["nation"], "model": inner}, painter=painter)
+                             extra={"name": it["name"], "nation": it["nation"], "model": inner,
+                                    **({"rig": rig} if rig else {})}, painter=painter)
                 done += 1
                 print(f"  {uid}: {e['tris']} tris, {e['height']} m tall, {e['length']} m long, {e['dm']} hit groups", flush=True)
             except Exception as ex:  # noqa: BLE001

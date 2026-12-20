@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.12.0
+
+- `models`: each agent gets a `rig` in `model-pack.json`: the joint centres (pelvis, spine, neck, head, hips, knees,
+  ankles, shoulders, elbows, wrists) of its skeleton, in the pack's figure frame and stood on the feet like the mesh,
+  with the game's bone each comes from. The agents are written in their bind pose (arms held out), and the rig says
+  so (`pose`: `apose` or `tpose`, by the arms), so the viewer can lower the arms and bend the figure at its own
+  joints. Every agent is written again (the units' source changes).
+
 ## 1.11.0
 
 - `demos`: every player's agent (player model) as the `agent` column: the pawn's model id (the game's hash of the

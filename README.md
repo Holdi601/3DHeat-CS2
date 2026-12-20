@@ -403,6 +403,13 @@ as `COLOR_0`; since 1.9.0 the finest level also has the material's normal map an
 metal/roughness map (up to 512 px; the coarser levels the roughness and metal as
 constants). The viewer draws them in place of its built-in figures.
 
+Since 1.12.0 each agent has a `rig` in `model-pack.json`: the joint centres
+(pelvis, spine, neck, head, hips, knees, ankles, shoulders, elbows, wrists) of
+its skeleton in the pack's figure frame, stood on the feet like the mesh, with
+the game's bone each comes from. Agents are written in their bind pose (arms
+held out), and the rig's `pose` says so (`apose` or `tpose`, by the arms), so
+the viewer can lower the arms and bend the figure at its own joints.
+
 Levels of detail: the full level (`lod0`) is the model as the game draws it,
 whole and never simplified - the meshes of the model's default mesh groups
 (an agent's third-person body and gloves, not the first-person arms or the
