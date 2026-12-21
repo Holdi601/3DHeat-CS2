@@ -26,6 +26,8 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 
+from .match_name import find_in, ids, is_held, map_name, other_teams, settle, stem_of
+
 PART = re.compile(r"[-_]p(\d+)$", re.IGNORECASE)
 
 
@@ -83,30 +85,38 @@ def convert(name: str, files: list[Path], folder: Path, every: int, bulk: bool =
         if container:
             from .container import pack
 
-            pack(data, {"game": "cs2", "source": "demo", "converter": {"name": "heat3d_cs2", "version": _version()},
-                        "match": match.name, "map": match.map, "mode": None, "started": None})
+            data = pack(data, {"game": "cs2", "source": "demo", "converter": {"name": "heat3d_cs2", "version": _version()},
+                               "match": match.name, "map": match.map, "mode": None, "started": None})
+        # Named by what it is (match_name.py); emptied folders go once every match is written (`_demos`).
+        data = settle(data, folder, "cs2", prune=False)[0]
         gone = [t for t, c in check["types"].items() if c["lost"]]
         lost = f", lost {check['lost']:,} ({', '.join(gone)})" if check["lost"] else ", lost 0"
-        lines.append(f"{label}: {match.map}, {len(match.rounds)} rounds ({score}), {len(match.rows):,} rows{cut}{late}{lost}")
+        lines.append(f"{label}: {match.map}, {len(match.rounds)} rounds ({score}), {len(match.rows):,} rows{cut}{late}{lost}"
+                     f" -> {data}")
     return "\n".join(lines)
 
 
 def written(folder: Path) -> set[str]:
     """
-    The matches already written under `folder`: a table with its summary
-    beside it. A run stopped between the two left the match unfinished.
+    The ids (match_name.py) of the matches already written under `folder`: a
+    table with its summary beside it. A run stopped between the two left the
+    match unfinished.
     """
     if not folder.exists():
         return set()
-    loose = {p.stem for p in folder.rglob("*.parquet") if p.with_name(p.stem + ".match.json").is_file()}
+    names = {p.stem for p in folder.rglob("*.parquet") if p.with_name(p.stem + ".match.json").is_file()}
     # A container is written whole or not at all.
-    return loose | {p.stem for p in folder.rglob("*.3dheat")}
+    names |= {p.stem for p in folder.rglob("*.3dheat")}
+    return {i for n in names for i in ids("cs2", n)}
 
 
 def _demos(args) -> int:
     folder = Path(args.out)
     done = written(folder)
-    todo = {n: f for n, f in matches_in(args.paths).items() if args.force or n not in done}
+    found = matches_in(args.paths)
+    todo = {n: f for n, f in found.items() if args.force or not is_held("cs2", n, done)}
+    for n, there in other_teams(folder, "cs2", [n for n in found if n not in todo]):
+        print(f"{n}: skipped, but the file of that id has other teams: {there} (another match? --force converts it)", file=sys.stderr)
     if args.map:
         todo = {n: f for n, f in todo.items() if args.map.lower() in n.lower()}
     if not todo:
@@ -115,6 +125,11 @@ def _demos(args) -> int:
     jobs = max(1, min(args.jobs or max(1, (os.cpu_count() or 2) // 2), len(todo)))
     print(f"{len(todo)} match(es), {jobs} at a time")
     failed = each(convert, todo, jobs, folder, args.every, not args.no_bulk, not args.loose, args.levels)
+    for d in [p for p in folder.iterdir() if p.is_dir()] if folder.is_dir() else []:
+        try:
+            d.rmdir()  # only an empty one goes
+        except OSError:
+            pass
     return 1 if failed else 0
 
 
@@ -180,9 +195,10 @@ def view_only(name: str, files: list[Path], folder: Path, levels: str | None = N
         if not match.rounds:
             lines.append(f"{label}: no complete round - nothing written")
             continue
-        out = folder / (match.map or "unknown")
+        there = find_in(folder, "cs2", label)
+        out, stem = (there[0].parent, stem_of(there[0].name)) if there else (folder / map_name("cs2", match.map), label)
         out.mkdir(parents=True, exist_ok=True)
-        path = out / f"{label}.view.parquet"
+        path = out / f"{stem}.view.parquet"
         rows = write_view(match, path, levels)
         lines.append(f"{label}: {match.map}, {rows:,} view rows -> {path}")
     return "\n".join(lines)
@@ -190,8 +206,8 @@ def view_only(name: str, files: list[Path], folder: Path, levels: str | None = N
 
 def _view(args) -> int:
     folder = Path(args.out)
-    have = {p.name[: -len(".view.parquet")] for p in folder.rglob("*.view.parquet")} if folder.exists() else set()
-    todo = {n: f for n, f in matches_in(args.paths).items() if args.force or n not in have}
+    have = {i for p in folder.rglob("*.view.parquet") for i in ids("cs2", stem_of(p.name))} if folder.exists() else set()
+    todo = {n: f for n, f in matches_in(args.paths).items() if args.force or not is_held("cs2", n, have)}
     if args.map:
         todo = {n: f for n, f in todo.items() if args.map.lower() in n.lower()}
     if not todo:

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.13.0
+
+- Every match is named by what it is: `<Map>/<Map>_<Mode>_<Type>[_<Event>-<Year>][_<TeamA>-vs-<TeamB>]_[<date>-]<id>`, for example
+  `Mirage/Mirage_Competitive_Premier_match730-0037.3dheat`. Sorted by name, the matches that belong together
+  stand together, so a group is picked and loaded in one go. `_` stands only between the fields; what a file does not say is
+  `unknown-mode` or `unknown-type`, never a guess; event and teams are there only when the file names them. A match
+  converted before keeps its old name and is still known, so it is not converted twice; `--force` writes it again under
+  the new name.
+- `convert` says so when it skips a demo and the file already there has other teams, so no match is left out unseen.
+
 ## 1.12.0
 
 - `models`: each agent gets a `rig` in `model-pack.json`: the joint centres (pelvis, spine, neck, head, hips, knees,

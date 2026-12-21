@@ -558,9 +558,12 @@ JUMP_LIMIT = 200.0
 
 
 def _tables(folder: Path, map_name: str) -> list[Path]:
-    out = []
+    """The demo tables of a map: in its folder (by the game's id or its name, `Mirage`), or named by it."""
+    from . import match_name as names
+
+    out, called = [], {map_name.lower(), names.map_name("cs2", map_name).lower()}
     for f in sorted(Path(folder).rglob("*.parquet")):
-        if f.name.count(".") == 1 and (map_name.lower() in f.stem.lower() or f.parent.name.lower() == map_name.lower()):
+        if f.name.count(".") == 1 and (map_name.lower() in f.stem.lower() or f.parent.name.lower() in called):
             out.append(f)
     return out
 
