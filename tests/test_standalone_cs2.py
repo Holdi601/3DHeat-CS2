@@ -5,12 +5,21 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+import struct
 from pathlib import Path
 
 import pytest
 
 from heat3d_cs2 import cli, standalone_spec as S
 from heat3d_cs2.app import entry
+
+
+def glb(payload: bytes = b"") -> bytes:
+    """A whole glTF 2.0 binary carrying `payload` (the app refuses an empty or broken .glb)."""
+    js = b'{"asset":{"version":"2.0"}}' + b" " * 1
+    b = payload + b"\0" * (-len(payload) % 4)
+    body = struct.pack("<II", len(js), 0x4E4F534A) + js + struct.pack("<II", len(b), 0x004E4942) + b
+    return struct.pack("<4sII", b"glTF", 2, 12 + len(body)) + body
 
 
 @pytest.fixture(autouse=True)
@@ -38,7 +47,7 @@ def fake_map(argv):
     out = Path(argv[argv.index("-o") + 1])
     if argv[0] == "map":
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_bytes(b"glb " + argv[1].encode())
+        out.write_bytes(glb(argv[1].encode()))
     else:
         (out / f"{argv[1]}.layouts.json").write_text("{}")
     return 0
