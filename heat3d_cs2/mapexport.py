@@ -255,12 +255,15 @@ def _world(tool: Path, vpk: Path, tmp: Path):
 
 
 def export_map(name: str, out: str | Path, game: str | None = None, source2viewer: str | None = None,
-               textures: bool = True) -> str:
+               textures: bool = True, lod_steps: bool = True) -> str:
     """
     The map as a level: the world as the game draws it, in its textures
     (scene 0, what the viewer draws), and the collision mesh by surface in a
     second scene named `collision` (what the wallbang trace reads). Without
-    `textures`, the collision mesh alone, as before 1.8.0.
+    `textures`, the collision mesh alone, as before 1.8.0. With `lod_steps`
+    the drawn structures are then cut into cells with simplified shapes for
+    the distance (3DHeat-GameFiles lod-steps): 3DHeat's Level detail gets
+    steps, Full stays the map as written.
     """
     from . import s2tex
 
@@ -305,7 +308,13 @@ def export_map(name: str, out: str | Path, game: str | None = None, source2viewe
         w.scenes[0]["name"] = "level"
         w.scenes[1]["name"] = "collision"
         w.write(out, extras={"heat3dLevelFormat": LEVEL_FORMAT})
+    steps = ""
+    if lod_steps:
+        from heat3d_gamefiles.lodcells import add_lod_steps
+
+        st = add_lod_steps(out)
+        steps = f", detail steps: {st['skipped']}" if st.get("skipped") else f", {st['cells']} cells with {len(st['steps'])} detail steps"
     size = sum(len(b) for b, _ in images.blobs)
     failed = f", {len(images.failed)} textures not decoded" if images.failed else ""
     return (f"{out}: {stem}, {drawn:,} triangles drawn ({textured:,} textured, {len(images.blobs)} images, "
-            f"{size / 1e6:.1f} MB), {sum(len(t) for _, _, t in parts):,} collision triangles{failed}")
+            f"{size / 1e6:.1f} MB), {sum(len(t) for _, _, t in parts):,} collision triangles{failed}{steps}")

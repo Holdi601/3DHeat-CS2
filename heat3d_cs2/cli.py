@@ -223,7 +223,7 @@ def _map(args) -> int:
     from .mapexport import export_map
 
     out = export_map(args.name, args.out, game=args.game, source2viewer=args.source2viewer,
-                     textures=not args.collision_only)
+                     textures=not args.collision_only, lod_steps=not args.no_lod_steps)
     print(out)
     return 0
 
@@ -359,6 +359,9 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--source2viewer", help="Source2Viewer-CLI executable, when it is not on PATH")
     m.add_argument("--collision-only", action="store_true",
                    help="only the collision mesh, untextured (the level as tools before 1.8.0 wrote it; small and quick)")
+    m.add_argument("--no-lod-steps", action="store_true",
+                   help="keep the drawn map as one mesh (default: its structures in cells with simplified shapes for the "
+                        "distance, so 3DHeat's Level detail has steps; Full stays the map as written)")
     m.set_defaults(run=_map)
     y = sub.add_parser("layouts", help="a map's bomb sites, buy zones, hostage spots and spawns -> <map>.layouts.json")
     y.add_argument("names", nargs="+", help="maps by name (like de_x) or .vpk path; `all` for every map with a .glb in the output folder")

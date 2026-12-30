@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+
+## 1.14.0 (unreleased)
+
+- Detail steps for maps: after a map is written its drawn structures are cut into cells, each a placed kind whose
+  finest shape is the map exactly as before and whose coarser shapes (about 1/4, 1/16, 1/64 of the triangles) are
+  drawn with distance (3DHeat-GameFiles 1.7.0 `lod-steps`, now a dependency). 3DHeat's Level detail has real
+  steps: Full is the map as before, triangle for triangle. `map --no-lod-steps` keeps one mesh. The collision
+  scene (wallbang, movement map) is unchanged. Maps written before keep working (not
+  outdated); `python -m heat3d_gamefiles lod-steps <map.glb>` gives them steps.
 
 - An extract that writes an empty or broken .glb (or any other empty file) is no longer recorded as
   installed: the map fails with "<file>: empty or broken glTF, not installed", and the status shows such a
