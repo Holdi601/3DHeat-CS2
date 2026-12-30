@@ -7,7 +7,7 @@ pyarrow>=15
 pandas>=2.0
 numpy>=1.24
 # Detail steps for the maps (lod-steps), from the shared reader kit.
-heat3d-gamefiles @ https://github.com/Holdi601/3DHeat-GameFiles/archive/b811a1cbcaff315a69d4033049f7aa1ef2604394.zip
+heat3d-gamefiles @ https://github.com/Holdi601/3DHeat-GameFiles/archive/3f92ae0d7d5de58a954386ac39870287f085c239.zip
 pytest>=8.0
 
 # Not installable here, and not bundled: the map export runs Source2Viewer's

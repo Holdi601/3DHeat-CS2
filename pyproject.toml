@@ -10,7 +10,7 @@ readme = "README.md"
 license = { text = "MIT" }
 authors = [{ name = "Holdi601" }]
 requires-python = ">=3.10"
-dependencies = ["demoparser2>=0.42", "pyarrow>=15", "pandas>=2.0", "numpy>=1.24", "scipy>=1.10", "fast-simplification>=0.1", "pillow>=10", "heat3d-gamefiles @ https://github.com/Holdi601/3DHeat-GameFiles/archive/b811a1cbcaff315a69d4033049f7aa1ef2604394.zip"]
+dependencies = ["demoparser2>=0.42", "pyarrow>=15", "pandas>=2.0", "numpy>=1.24", "scipy>=1.10", "fast-simplification>=0.1", "pillow>=10", "heat3d-gamefiles @ https://github.com/Holdi601/3DHeat-GameFiles/archive/3f92ae0d7d5de58a954386ac39870287f085c239.zip"]
 
 [project.optional-dependencies]
 test = ["pytest>=8.0"]
