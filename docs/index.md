@@ -102,6 +102,7 @@ update the folder from the release.
 | [One file a match](output-container.md) | the `.3dheat` container `demos` writes by default, `--loose` |
 | [Map export](map-export.md) | how a map's collision mesh is exported, the frame, node naming, units |
 | [Using it with 3DHeat](using-with-3dheat.md) | loading tables, match documents and maps into the viewer's Heatmap and Match tabs |
+| [Aim and spread](aim.md) | each bullet's aim, where the spread sent it, and whether a miss was the aim or the spread |
 | [Limits](limits.md) | what is assumed, what is not handled, what is unverified |
 | [Updates](updates.md) | the release check at start-up and `python -m heat3d_update` |
 | [Development](development.md) | code layout, tests, the synthetic demo fixture |

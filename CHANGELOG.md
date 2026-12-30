@@ -10,6 +10,11 @@
   scene (wallbang, movement map) is unchanged. Maps written before keep working (not
   outdated); `python -m heat3d_gamefiles lod-steps <map.glb>` gives them steps.
 
+- Aim and spread: every bullet gets a `salvo` row with where it was aimed, where the weapon's spread really sent
+  it (the shot's own seed), its target, its chance to hit with that aim and spread, and whether a miss was the aim
+  or the spread (`reason`); each `shot` row gets the bullet's place in the spread (`volley`, `aimH`, `aimV`).
+  Lag compensation and the hit chance are fitted on 12 demos and checked on halves the fit had not seen
+  (docs/aim.md). The viewer's Aim & shells window shows them.
 - An extract that writes an empty or broken .glb (or any other empty file) is no longer recorded as
   installed: the map fails with "<file>: empty or broken glTF, not installed", and the status shows such a
   file already in the levels folder as `changed`, so the program offers to extract it again.

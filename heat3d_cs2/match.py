@@ -41,7 +41,7 @@ import numpy as np
 import pandas as pd
 
 from . import events as more
-from . import impact, wallbang
+from . import aiming, impact, wallbang
 from .demo import OVERTIME, TICKRATE, RawPart
 
 TRADE_SECONDS = 5.0
@@ -227,6 +227,8 @@ class Match:
     #: tick, the match's zero on the server clock) - for the sidecars (`keep.py`), which put everything on
     #: the table's clock.
     sources: list[tuple] = field(default_factory=list)
+    #: The aim and shells check (aiming.salvo_rows): shots, judged, hits, expected, reasons.
+    aim: dict = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------- the clock
@@ -595,6 +597,9 @@ ROW_COLUMNS += [c for c in more.EXTRA_TEXT + more.EXTRA_NUMERIC + more.SAMPLE_CO
 STATE_COLUMNS = ["state_helmet", "state_defuser", "state_kevlar", "state_scoped", "state_flashed", "state_utility",
                  "state_weapon"]
 ROW_COLUMNS += STATE_COLUMNS + ["earn_round_cs2"]
+#: Each bullet's aim, its own line and its target (aiming.py): the `salvo` rows' columns, and `volley`, `aimH`, `aimV`
+#: on the `shot` rows.
+ROW_COLUMNS += [c for c in aiming.COLUMNS if c not in ROW_COLUMNS]
 
 #: Round rewards in competitive play: a win (by the bomb or a defuse, more),
 #: the loss bonus by the losing streak, the planting side's bonus for a lost
@@ -681,6 +686,7 @@ NUMERIC = {
 }
 NUMERIC |= set(STATE_COLUMNS) - {"state_weapon"}
 NUMERIC |= set(more.EXTRA_NUMERIC) | {c for c in more.SAMPLE_COLUMNS if c not in more.TEXT_SAMPLES}
+NUMERIC |= set(aiming.COLUMNS) - aiming.TEXT
 
 
 def _event_rows(part: _Part, origin: float, prefix: str, df: pd.DataFrame, event: str, **extra) -> dict:
@@ -1005,6 +1011,13 @@ def build_match(raws: list[RawPart], name: str, levels: str | Path | None = None
             )
     filled = [f for f in frames if len(f)]
     rows = pd.concat(filled, ignore_index=True) if filled else _frame({})
+    # Each bullet's aim and its own line against its target (aiming.py): a `salvo` row a shot, and each `shot` row's
+    # place in the weapon's spread.
+    salvos, marks, aim_check = aiming.salvo_rows(rows)
+    if marks:
+        rows.loc[list(marks), ["volley", "aimH", "aimV"]] = np.array(list(marks.values()), dtype=float)
+    if len(salvos):
+        rows = pd.concat([rows, _frame(salvos.to_dict("list"))], ignore_index=True)
     # Events name the player; the team is the player's.
     team_of = {pid: info["team"] for pid, info in players.items()}
     rows = pd.concat([rows, _round_ends(rows, rounds)], ignore_index=True)
@@ -1028,6 +1041,7 @@ def build_match(raws: list[RawPart], name: str, levels: str | Path | None = None
         half=half,
         pistol=pistol,
         events=sorted(other_events, key=lambda e: e["time"]),
+        aim=aim_check,
         state=state,
         winner=winner,
         winner_source=winner_source,

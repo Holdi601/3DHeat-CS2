@@ -113,6 +113,8 @@ player's last position sample).
 | `hurt` | the victim | where the victim was hit | `other` (attacker), `damage`, `health`, `armor`, `armorDamage`, `hitgroup`, `weapon`, `place`, the victim's facing (`dirX`..`dirZ`) and the shooter's place and side (`attackerX`..`attackerZ`, `attackerSide`) - teammates' and the world's hits too |
 | `shot` | the shooter | where the shot was fired from | `weapon`, `place`, `detail` (the game's account of the bullets) |
 | `slash` | the player | where a knife was swung | `weapon` = `Knife` |
+| `salvo` | the aim's point at the target's range | each bullet's aim, target, chance and why it missed | see [Aim and spread](aim.md) |
+| `impact` | where the bullet passed its target | the end of a `salvo` | `reason` `hit` for a hit |
 | `grenade` | the thrower | the grenade in flight, at the players' sampling and where it stopped | `weapon` (the grenade), `entity` |
 | `throw` | the thrower | where the grenade was thrown from | `weapon` (the grenade), `place` |
 | `smoke`, `flash`, `he`, `molotov`, `decoy` | the thrower | where it went off | `weapon`, `throwerPlace` (the thrower's place at that moment); `place` stays empty |
