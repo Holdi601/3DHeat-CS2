@@ -1013,7 +1013,7 @@ def build_match(raws: list[RawPart], name: str, levels: str | Path | None = None
     rows = pd.concat(filled, ignore_index=True) if filled else _frame({})
     # Each bullet's aim and its own line against its target (aiming.py): a `salvo` row a shot, and each `shot` row's
     # place in the weapon's spread.
-    salvos, marks, aim_check = aiming.salvo_rows(rows)
+    salvos, marks, aim_check = aiming.salvo_rows(rows, level)
     if marks:
         rows.loc[list(marks), ["volley", "aimH", "aimV"]] = np.array(list(marks.values()), dtype=float)
     if len(salvos):

@@ -20,6 +20,13 @@
   or the spread (`reason`); each `shot` row gets the bullet's place in the spread (`volley`, `aimH`, `aimV`).
   Lag compensation and the hit chance are fitted on 12 demos and checked on halves the fit had not seen
   (docs/aim.md). The viewer's Aim & shells window shows them.
+- Walls in Aim and spread: with the map's level, a miss at a target behind more of the map than a bullet passes is
+  `cover` (no aim could hit; hit chance 0), and a bullet whose line met the body through such a wall is `wall`.
+  Glass, vents, fences and grates are never cover; doors are not in the level (`cover`, `coverAt`,
+  `coverThickness`).
+- Near misses: a `nearmiss` row for each enemy a bullet's own line passed by up to 2 m without hurting them: where
+  they stood, how far it passed and on which side in their own frame (`missRight`, `missUp`, `missFwd`), beside /
+  over / under / stopped by cover, target or bystander, the shooter and gun, and bursts (docs/aim.md#near-misses).
 - An extract that writes an empty or broken .glb (or any other empty file) is no longer recorded as
   installed: the map fails with "<file>: empty or broken glTF, not installed", and the status shows such a
   file already in the levels folder as `changed`, so the program offers to extract it again.

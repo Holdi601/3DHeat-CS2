@@ -115,6 +115,7 @@ player's last position sample).
 | `slash` | the player | where a knife was swung | `weapon` = `Knife` |
 | `salvo` | the aim's point at the target's range | each bullet's aim, target, chance and why it missed | see [Aim and spread](aim.md) |
 | `impact` | where the bullet passed its target | the end of a `salvo` | `reason` `hit` for a hit |
+| `nearmiss` | where the enemy missed stood | a bullet passed them by up to 2 m without hurting them | see [Near misses](aim.md#near-misses) |
 | `grenade` | the thrower | the grenade in flight, at the players' sampling and where it stopped | `weapon` (the grenade), `entity` |
 | `throw` | the thrower | where the grenade was thrown from | `weapon` (the grenade), `place` |
 | `smoke`, `flash`, `he`, `molotov`, `decoy` | the thrower | where it went off | `weapon`, `throwerPlace` (the thrower's place at that moment); `place` stays empty |

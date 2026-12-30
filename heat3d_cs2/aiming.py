@@ -17,12 +17,21 @@ compensation) at the target's range, square to the line of fire:
   in units of the spread's radius at that range, `dispH` metres);
 - `hitsExpected`: the chance this shot hits, from the share of the weapon's spread for it (DRAWS fixed draws of the
   same distribution) that meets the body (`CEILING`); `hitsBest`: the same aimed at the chest's middle;
-- `reason` for a miss: `luck` (the aim was on the body, the spread took the bullet off it), `aim` (the aim was off
-  and so was the bullet), `blocked` (the bullet's line met the body but no hit came: a wall, another player, or
-  the lag compensation); for a hit, `lucky` where only the spread put it on.
+- `reason` for a miss: `cover` (the target stood behind more of the map than a bullet passes: no aim could have
+  hit), `wall` (the bullet's line met the body, but through more than a bullet passes), `luck` (the aim was on the
+  body, the spread took the bullet off it), `aim` (the aim was off and so was the bullet), `blocked` (the bullet's
+  line met the body, nothing in the map stopped it, yet no hit came: another player, a door or prop, the lag
+  compensation); for a hit, `lucky` where only the spread put it on.
 
-Walls are not checked: a target behind one is named as any other. Shotguns are left out (which pellet struck is
-not known), and so are knives and grenades (they are not `shot` rows).
+Walls: with the map's level (`wallbang.Level`), the line from the eye to the target's chest is traced through the
+map's collision mesh. What stops a bullet: more solid than `wallbang.MAX_SOLID` along the line, wood counted for a
+third (WOOD_SHARE: the level's wooden boxes are often hollow); thin metal sheets do not (bullets were seen passing
+them on real hits). What a bullet passes is never cover: walls thinner than that (a wallbang), fences,
+grates, railings, foliage, and what breaks or opens: glass and vents (`BREAKS`). Doors and movable props are not in
+the level at all. `cover` is 1 where the target was behind such cover, `coverAt` how far from the eye it began
+(game units), `coverThickness` the metres of solid on the line. A target behind cover has no hit chance
+(`hitsExpected` 0). Shotguns are left out (which pellet struck is not known), and so are knives and grenades (they
+are not `shot` rows).
 """
 
 from __future__ import annotations
@@ -33,7 +42,7 @@ import math
 import numpy as np
 import pandas as pd
 
-from . import impact
+from . import impact, wallbang
 
 #: Metres per game unit.
 METRES = impact.METRES
@@ -53,6 +62,24 @@ REWIND = 0.06
 #: line meets the body misses now and then (a wall, another player, the body's shape against these capsules). Fitted
 #: on the same demos (12,028 shots with a target): fitted on one half, it predicted the other's hits within 5 %.
 CEILING = 0.169
+#: Surfaces that break or open, so never cover: a shot through them tells nothing about the wall behind.
+BREAKS = frozenset({"glass", "glass_breakable", "glassbottle", "metalvent", "metal_vent", "vent"})
+#: Near misses (the 3DHeat near-miss rows): a bullet whose line passed an enemy's body by up to FAR_MISS metres
+#: (and did not hurt them) gives a `nearmiss` row for that enemy; NEAR_MISS metres is what the viewer calls near by
+#: default. Positions are known to about POSITION_ERROR metres (samples every 8 ticks, the lag rewind).
+NEAR_MISS, FAR_MISS = 0.5, 2.0
+POSITION_ERROR = 0.1
+#: One shooter's shots at one person with gaps under this many seconds are one burst (one situation).
+BURST_GAP = 1.0
+#: The columns the `nearmiss` rows add.
+MISS_COLUMNS = ["missKind", "missRole", "missDistance", "missRight", "missUp", "missFwd", "missPassUp", "impactX",
+                "impactY", "impactZ", "closeX", "closeY", "closeZ", "missCalc", "burst", "missNear"]
+#: The share of a wooden wall's depth that counts against a bullet (see `cover`).
+WOOD_SHARE = 1.0 / 3.0
+#: Body points traced besides the chest before a target counts as behind cover (forward, up, right; game units,
+#: standing, as `impact.posed` takes them): the head, the hips, both shoulders. A target showing any of them can
+#: be hit.
+BODY_POINTS = ((0.0, 64.0, 0.0), (0.0, 36.0, 0.0), (0.0, 56.0, -13.0), (0.0, 56.0, 13.0))
 #: Fixed draws of the weapon's spread for a shot's hit chance.
 DRAWS = 256
 #: The body's size for the viewer's picture (game units): shoulder width, depth, standing height.
@@ -67,8 +94,9 @@ COLUMNS = ["volley", "aimH", "aimV", "shells", "aimDistance", "dispH", "dispV", 
            "ellipseAlong", "targetHow", "alsoNear", "targetYaw", "targetLength", "targetBeam", "targetHeight",
            "aimSide", "aimUp", "leadX", "leadY", "leadSide", "turnSide", "targetTurned", "targetSideSpeed", "hits",
            "hitsExpected", "hitsBest", "luckJudged", "endsSeen", "salvoHit", "seconds", "toX", "toY", "toZ",
-           "fromX", "fromY", "fromZ", "reason", "upLift", "upOff", "aimOnBody", "bulletOnBody"]
-TEXT = {"targetHow", "alsoNear", "reason"}
+           "fromX", "fromY", "fromZ", "reason", "upLift", "upOff", "aimOnBody", "bulletOnBody", "cover", "coverAt",
+           "coverThickness"] + MISS_COLUMNS
+TEXT = {"targetHow", "alsoNear", "reason", "missKind", "missRole"}
 
 _rng = np.random.default_rng(20261230)
 #: (r0, a0, r1, a1) per draw, as Valve's stream draws them: radius shares and angles.
@@ -168,6 +196,28 @@ class _Tracks:
         return got[2] if got else ""
 
 
+def line_near(o: np.ndarray, d: np.ndarray, caps: list[tuple[np.ndarray, np.ndarray, float]]) -> tuple[float, float]:
+    """For one line from `o` along unit `d`: how far it passes outside the nearest capsule (units, <= 0 through it)
+    and how far along the line (units ahead of `o`) it comes closest to that capsule."""
+    best, at = np.inf, 0.0
+    for a, b, r in caps:
+        e = b - a
+        w0 = o - a
+        B = float(d @ e)
+        C = float(e @ e) or 1e-9
+        D = float(d @ w0)
+        E = float(e @ w0)
+        den = C - B * B
+        t = min(max((E - B * D) / den if den > 1e-9 else 0.0, 0.0), 1.0)
+        sv = max(B * t - D, 0.0)
+        t = min(max((E + B * sv) / C, 0.0), 1.0)
+        sv = max(B * t - D, 0.0)
+        g = float(np.linalg.norm(o + sv * d - (a + t * e))) - r
+        if g < best:
+            best, at = g, sv
+    return best, at
+
+
 def _local(o: np.ndarray, d: np.ndarray, at: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """A line from `o` along `d` (n x 3) in the frame of a body at `at` (x, y, z, yaw)."""
     f, u, r = impact.frame(at[3])
@@ -190,13 +240,109 @@ def _plane(o: np.ndarray, d: np.ndarray, centre: np.ndarray) -> tuple[float, flo
     return side, p[2] - centre[2], s
 
 
-def salvo_rows(rows: pd.DataFrame) -> tuple[pd.DataFrame, dict[int, tuple[float, float, float]], dict]:
+def cover(level: "wallbang.Level | None", a: np.ndarray, b: np.ndarray) -> tuple[int, float, float]:
+    """
+    The map between a and b (game units): (1 where it stops a bullet, else 0; how far from a the stopping walls
+    begin, game units, NaN where none; metres of solid passed). Without a level: (0, NaN, NaN).
+    """
+    if level is None:
+        return 0, float("nan"), float("nan")
+    walls, _ = level.passed(a, b)
+    walls = [w for w in walls if w[0] not in BREAKS]
+    if not walls:
+        return 0, float("nan"), 0.0
+    thick = sum(w[1] for w in walls) * METRES
+    # Wood counts for a third: the level's wooden boxes and panels are often hollow, measured as if solid.
+    stops = sum(w[1] * (WOOD_SHARE if w[0].startswith("wood") else 1.0) for w in walls) * METRES > wallbang.MAX_SOLID
+    if not stops:
+        return 0, float("nan"), round(thick, 3)
+    seg = b - a
+    length = float(np.linalg.norm(seg)) or 1.0
+    # Where the first wall began: the first crossing of the line (`passed` keeps only thickness), found again.
+    start = _first_wall(level, a, b, length)
+    return 1, start, round(thick, 3)
+
+
+def _first_wall(level: "wallbang.Level", a: np.ndarray, b: np.ndarray, length: float) -> float:
+    """The distance from a (game units) of the first solid face the segment a-b crosses (not a breaking one)."""
+    lo, hi = 0.0, 1.0
+    # Halve the segment until the first part holding a wall is under 8 units long.
+    for _ in range(12):
+        mid = (lo + hi) / 2
+        walls, _ = level.passed(a, a + (b - a) * (mid + wallbang.FAR / length))
+        if [w for w in walls if w[0] not in BREAKS]:
+            hi = mid
+        else:
+            lo = mid
+        if (hi - lo) * length < 8:
+            break
+    return round(hi * length, 1)
+
+
+def near_rows(out: list[dict], tracks: "_Tracks", level: "wallbang.Level | None", t: float, shooter: str, side: str,
+              o: np.ndarray, bullet: np.ndarray, hurt: list[str], target: str, weapon, sid_of: dict[str, str],
+              bursts: dict[tuple[str, str], list[float]], check: dict) -> None:
+    """
+    The `nearmiss` rows of one bullet (see the near-miss columns): each enemy it did not hurt whose body its own
+    line passed by up to FAR_MISS metres, ahead of the eye and in range. The place it came closest is in the
+    enemy's own frame (right, up, forward of the chest's middle, metres); `cover` where the map stopped the bullet
+    on the way there (its end then where the first wall began).
+    """
+    for pid in tracks.by:
+        if pid == shooter or pid in hurt or tracks.side(pid) in ("", side):
+            continue
+        at = tracks.at(pid, t - REWIND)
+        if at is None:
+            continue
+        rng = float(np.linalg.norm(at[:3] - o))
+        if rng < 16 or rng > NEAR_RANGE + 200:
+            continue
+        lo, ld = _local(o, bullet[None, :], at)
+        gap, s_at = line_near(lo, ld[0], capsules(at[4]))
+        gap_m = gap * METRES
+        if not 0 < gap_m <= FAR_MISS or s_at <= 0:
+            continue
+        duck = at[4]
+        local = lo + ld[0] * s_at
+        chest = impact.posed((0.0, CHEST, 0.0), duck)[1]
+        top = BODY_HEIGHT - impact.CROUCH_DROP * duck
+        kind = "over" if local[1] > top else "under" if local[1] < 0 else "beside"
+        close = o + bullet * s_at
+        impact_at = (float("nan"),) * 3
+        if level is not None:
+            stopped, start, _ = cover(level, o, close)
+            if stopped:
+                kind = "cover"
+                impact_at = tuple(o + bullet * start)
+        key = (shooter, pid)
+        b = bursts.get(key)
+        if b is None or t - b[0] > BURST_GAP:
+            check["bursts"] = check.get("bursts", 0) + 1
+            b = [t, check["bursts"]]
+            bursts[key] = b
+        b[0] = t
+        out.append({"time": t, "event": "nearmiss", "player": pid, "steamid": sid_of.get(pid, ""),
+                    "side": tracks.side(pid), "x": at[0], "y": at[1], "z": at[2], "other": shooter,
+                    "fromX": o[0], "fromY": o[1], "fromZ": o[2], "weapon": weapon, "missKind": kind,
+                    "missRole": "target" if pid == target else "bystander", "missDistance": round(gap_m, 3),
+                    "missRight": local[2] * METRES, "missUp": (local[1] - chest) * METRES, "missFwd": local[0] * METRES,
+                    "missPassUp": float("nan"), "impactX": impact_at[0], "impactY": impact_at[1],
+                    "impactZ": impact_at[2], "closeX": close[0], "closeY": close[1], "closeZ": close[2],
+                    "missCalc": 0, "burst": b[1], "missNear": round(gap_m / NEAR_MISS, 3), "unitMetres": METRES})
+        check["nearMisses"] += 1
+        check["nearKinds"][kind] = check["nearKinds"].get(kind, 0) + 1
+
+
+def salvo_rows(rows: pd.DataFrame, level: "wallbang.Level | None" = None) -> tuple[pd.DataFrame, dict[int, tuple[float, float, float]], dict]:
     """
     The `salvo` rows of a match's long table (one per aimed bullet with a target or none), the `volley`, `aimH`,
-    `aimV` of each `shot` row (by its index), and a check: shots, judged, hits, expected, reasons.
+    `aimV` of each `shot` row (by its index), and a check: shots, judged, hits, expected, reasons. With the map's
+    `level`, misses behind cover are told apart (see the module's note).
     """
     check: dict = {"shots": 0, "judged": 0, "hits": 0, "expected": 0.0, "reasons": {}, "targets": {}, "pellets": 0,
-                   "noDetail": 0, "aimOnHits": 0, "bulletOnHits": 0}
+                   "noDetail": 0, "aimOnHits": 0, "bulletOnHits": 0, "coverOnHits": 0, "covered": 0,
+                   "walls": level is not None, "nearMisses": 0, "nearKinds": {}, "nearAccuracy": POSITION_ERROR,
+                   "nearLimit": FAR_MISS}
     if rows is None or not len(rows) or "detail" not in rows:
         return pd.DataFrame(columns=["time", "event"] + COLUMNS), {}, check
     tracks = _Tracks(rows)
@@ -218,6 +364,11 @@ def salvo_rows(rows: pd.DataFrame) -> tuple[pd.DataFrame, dict[int, tuple[float,
                                                      dk if np.isfinite(dk) else 0.0, 0.0, 0.0])
     out: list[dict] = []
     marks: dict[int, tuple[float, float, float]] = {}
+    sid_of: dict[str, str] = {}
+    if "steamid" in rows:
+        known = rows[["player", "steamid"]].dropna().astype(str)
+        sid_of = dict(zip(known["player"], known["steamid"]))
+    bursts: dict[tuple[str, str], list[float]] = {}
     count: dict[str, int] = {}
     sids = shots["steamid"].fillna("").astype(str) if "steamid" in shots else pd.Series("", index=shots.index)
     for idx, t, shooter, side, text, sid in zip(shots.index, shots["time"].to_numpy(dtype=float), shots["player"].astype(str),
@@ -276,6 +427,8 @@ def salvo_rows(rows: pd.DataFrame) -> tuple[pd.DataFrame, dict[int, tuple[float,
                "weapon": shots.at[idx, "weapon"] if "weapon" in shots else ""}
         h = math.hypot(aim[0], aim[1]) or 1e-9
         row.update(dirX=aim[0] / h, dirY=aim[1] / h, dirZ=0.0)
+        near_rows(out, tracks, level, t, shooter, side, o, bullet, hurt, found[0][1] if how != "none" else "",
+                  shots.at[idx, "weapon"] if "weapon" in shots else "", sid_of, bursts, check)
         if how == "none":
             p = o + aim * 400.0
             row.update(x=p[0], y=p[1], z=p[2], aimDistance=400.0, hits=float("nan"), other="", reason="")
@@ -304,9 +457,19 @@ def salvo_rows(rows: pd.DataFrame) -> tuple[pd.DataFrame, dict[int, tuple[float,
         best = float(np.mean(line_gap(lo, ldb, caps) <= 0))
         p_best = best * (1 - CEILING * best)
         hit = 1 if target in hurt else 0
+        covered, cover_at, thick = cover(level, o, centre)
+        if covered:
+            # Behind cover only where no part shows: the head, the hips and the shoulders traced too.
+            for local in BODY_POINTS:
+                q = impact.posed(local, duck)
+                if not cover(level, o, at[:3] + f * q[0] + u * q[1] + r * q[2])[0]:
+                    covered, cover_at = 0, float("nan")
+                    break
+        if covered:
+            p_hit = p_best = 0.0
         radius = math.tan(inacc + (spr if np.isfinite(spr) else 0.0)) * s
         reason = ("lucky" if not aim_on and bullet_on else "") if hit else (
-            "blocked" if bullet_on else "luck" if aim_on else "aim")
+            ("wall" if bullet_on else "cover") if covered else "blocked" if bullet_on else "luck" if aim_on else "aim")
         place = o + aim * s
         fx, fy = aim[0] / h, aim[1] / h
         vel = at[5:7]
@@ -316,7 +479,8 @@ def salvo_rows(rows: pd.DataFrame) -> tuple[pd.DataFrame, dict[int, tuple[float,
                    leadX=at[0], leadY=at[1], leadSide=aside, turnSide=0.0, targetTurned=0,
                    targetSideSpeed=float(vel[0] * fy - vel[1] * fx), hits=hit, hitsExpected=p_hit, hitsBest=p_best,
                    endsSeen=1, seconds=0.0, dispH=radius * METRES, dispV=radius * METRES, reason=reason,
-                   aimOnBody=1 if aim_on else 0, bulletOnBody=1 if bullet_on else 0)
+                   aimOnBody=1 if aim_on else 0, bulletOnBody=1 if bullet_on else 0, cover=covered,
+                   coverAt=cover_at, coverThickness=thick)
         out.append(row)
         if radius > 0:
             marks[idx] = (float(count[shooter]), (bside - aside) / radius, (bup - aup) / radius)
@@ -332,6 +496,8 @@ def salvo_rows(rows: pd.DataFrame) -> tuple[pd.DataFrame, dict[int, tuple[float,
         check["expected"] += p_hit
         check["aimOnHits"] += int(hit and aim_on)
         check["bulletOnHits"] += int(hit and bullet_on)
+        check["coverOnHits"] += int(hit and covered)
+        check["covered"] += covered
         key = reason or "hit"
         check["reasons"][key] = check["reasons"].get(key, 0) + 1
         k = how.split("+")[0]
