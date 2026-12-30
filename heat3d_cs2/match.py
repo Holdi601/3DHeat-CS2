@@ -1201,9 +1201,9 @@ def _match_winner(rounds: list[Round], half: int | None, win_panel: bool) -> tup
     The team that won the match, where the recording shows the end: the game's
     match win panel (`cs_win_panel_match`), a surrender, or a regulation win -
     more than half of the regulation rounds, which the other team can no
-    longer reach. Then the team with the most rounds after the last one. A
-    recording that stops before the end, an overtime without the panel, or a
-    tie leaves it empty.
+    longer reach - or an overtime won. Then the team with the most rounds
+    after the last one. A recording that stops before the end, or a tie,
+    leaves it empty.
     """
     if not rounds:
         return "", None
@@ -1219,6 +1219,9 @@ def _match_winner(rounds: list[Round], half: int | None, win_panel: bool) -> tup
         return a, "surrender"
     if half is not None and sa > half and sa + sb <= 2 * half:
         return a, "regulation"
+    # Overtime, six rounds at a time from a tie: the fourth round won of one ends the match (16:13, 19:17, ...).
+    if half is not None and sa > half + 3 and (sa - half - 1) % 3 == 0 and 2 <= sa - sb <= 4:
+        return a, "overtime"
     return "", None
 
 

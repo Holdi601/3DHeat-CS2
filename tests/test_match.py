@@ -111,6 +111,12 @@ class TestRounds:
         # Level after regulation: overtime, which only the win panel closes.
         assert _match_winner(rounds(13, 12), 12, False) == ("", None)
         assert _match_winner(rounds(16, 13), 12, True) == ("A", "winPanel")
+        # Overtime won without the panel (a demo cut right after the last round), and overtimes still running.
+        assert _match_winner(rounds(16, 14), 12, False) == ("A", "overtime")
+        assert _match_winner(rounds(19, 15), 12, False) == ("A", "overtime")
+        assert _match_winner(rounds(15, 13), 12, False) == ("", None)
+        assert _match_winner(rounds(16, 15), 12, False) == ("", None)
+        assert _match_winner(rounds(18, 16), 12, False) == ("", None)
         assert _match_winner(rounds(7, 3, "surrender"), 12, False) == ("A", "surrender")
         # A recording that stops halfway, a tie, no half known.
         assert _match_winner(rounds(9, 5), 12, False) == ("", None)
@@ -319,3 +325,10 @@ class TestRestoredRounds:
         assert not once.duplicated(["steamid", "tick"]).any()
         assert len(once) == len(s)
         assert (once.loc[once["steamid"] == "1", "X"] < 9000).all()
+
+
+def test_the_verdict_is_in_the_file(match, tmp_path):
+    data, doc = write(match, tmp_path)
+    verdict = json.loads(pq.read_metadata(data).metadata[b"heat3d_check"])
+    assert verdict["game"] == "cs2" and {c["id"]: c["ok"] for c in verdict["checks"]}["undecoded"] is True
+    assert json.loads(doc.read_text(encoding="utf-8"))["selfCheck"]["check"] == verdict

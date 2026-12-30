@@ -28,7 +28,7 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from . import mapside
+from . import heat3d_check, mapside
 from .match import NUMERIC, ROW_COLUMNS, Match
 from .stats import summary
 
@@ -164,10 +164,10 @@ def write(match: Match, folder: str | Path, bulk: bool = True, levels: str | Pat
     data = folder / f"{match.name}.parquet"
     doc = folder / f"{match.name}.match.json"
     t = table(match)
-    pq.write_table(t, data, compression="snappy", row_group_size=256_000)
     document = summary(match)
     document["selfCheck"] = {"completeness": write_sidecars(match, folder, bulk=bulk, levels=levels),
                              "mapSide": side_check(match.rows, t.column(mapside.SIDE).to_numpy()),
                              "aim": match.aim}
+    pq.write_table(heat3d_check.stamp(t, document, "cs2"), data, compression="snappy", row_group_size=256_000)
     doc.write_text(json.dumps(document, indent=1, ensure_ascii=False), encoding="utf-8")
     return data, doc

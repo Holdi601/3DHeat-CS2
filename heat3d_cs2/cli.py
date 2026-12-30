@@ -18,6 +18,7 @@ tick's view and line of sight) beside matches written before 1.5.0.
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import re
@@ -26,6 +27,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 
+from . import heat3d_check
 from .match_name import find_in, ids, is_held, map_name, other_teams, settle, stem_of
 
 PART = re.compile(r"[-_]p(\d+)$", re.IGNORECASE)
@@ -93,6 +95,9 @@ def convert(name: str, files: list[Path], folder: Path, every: int, bulk: bool =
         lost = f", lost {check['lost']:,} ({', '.join(gone)})" if check["lost"] else ", lost 0"
         lines.append(f"{label}: {match.map}, {len(match.rounds)} rounds ({score}), {len(match.rows):,} rows{cut}{late}{lost}"
                      f" -> {data}")
+        said = io.StringIO()  # with the match's line: matches are converted several at a time
+        heat3d_check.report(data, said)
+        lines.append(said.getvalue().rstrip())
     return "\n".join(lines)
 
 
