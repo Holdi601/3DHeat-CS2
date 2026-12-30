@@ -59,9 +59,10 @@ NEAR_SAMPLE = 0.3
 #: 0.06 and 0.08 s, 71 % with no rewind.
 REWIND = 0.06
 #: A shot's hit chance from the share of its spread that meets the body, p: p (1 - CEILING p). Even a bullet whose
-#: line meets the body misses now and then (a wall, another player, the body's shape against these capsules). Fitted
-#: on the same demos (12,028 shots with a target): fitted on one half, it predicted the other's hits within 5 %.
-CEILING = 0.169
+#: line meets the body misses now and then (another player, a door, the body's shape against these capsules).
+#: Fitted on 165 local demos with walls checked (132,600 shots with a target): fitted on one half, it predicted the
+#: other's hits within 6 % (17,151 against 16,165; 15,876 against 15,271), Brier skill 0.45.
+CEILING = 0.156
 #: Surfaces that break or open, so never cover: a shot through them tells nothing about the wall behind.
 BREAKS = frozenset({"glass", "glass_breakable", "glassbottle", "metalvent", "metal_vent", "vent"})
 #: Near misses (the 3DHeat near-miss rows): a bullet whose line passed an enemy's body by up to FAR_MISS metres

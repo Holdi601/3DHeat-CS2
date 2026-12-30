@@ -74,14 +74,18 @@ told (`selfCheck.aim.nearAccuracy`).
 
 ## How exact it is
 
-Measured on 12 local demos (12,028 shots with a target, 2,794 hits):
+First measured on 12 local demos (12,028 shots with a target, 2,794 hits), before walls were checked:
 
 - The bullet's own line met the victim's body on 82 % of the hits (71 % without the 0.06 s rewind). The rest pass
   within a few centimetres: the capsules are not the game's hitboxes, and positions between samples are blended.
 - The chance of a hit is the share of the weapon's spread (256 fixed draws of the game's own distribution) that
-  meets the body, p, taken as p (1 - 0.169 p): a bullet whose line meets the body still misses now and then (a
+  meets the body, p, taken as p (1 - c p) (then c = 0.169; now 0.156, below): a bullet whose line meets the body still misses now and then (a
   wall, another player, the shape). Fitted on one half of the demos, it predicted the other half's hits within
   5 % (1,566 against 1,497; 1,228 against 1,275), Brier skill 0.47 and 0.44 over the base rate.
 - Of the misses, 7,637 were the aim, 734 the spread (aim on the body), and 863 had the bullet's line on the body
   with no hit (before walls were checked).
-- WALLS_NUMBERS
+- With walls checked, on 165 local demos (132,600 shots with a target, 33,027 hits): the hit chance's ceiling
+  refitted to p (1 - 0.156 p); fitted on one half, it predicted the other's hits within 6 % (17,151 against
+  16,165; 15,876 against 15,271), Brier skill 0.45 on both. 21,799 shots were at targets behind cover, and only 77
+  of them hit (0.23 % of all hits: a door open, a wall thinner than the level shows). Misses: aim 61,181, cover
+  21,197, the bullet on the body with no hit 8,754, spread 7,916, stopped by a wall 525.
