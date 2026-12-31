@@ -22,6 +22,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 TICKRATE = 64
@@ -244,6 +245,50 @@ def one_punch(df: pd.DataFrame, name: str = AIM_PUNCH) -> pd.DataFrame:
     return df.drop(columns=NEW_AIM_PUNCH) if name in df else df.rename(columns={NEW_AIM_PUNCH: name})
 
 
+class NewerDemo(ValueError):
+    """The demo stores something in a way the installed demo parser does not know: it would be read wrong."""
+
+
+#: Ticks between two looks at the players' commands; degrees a command may be off the view the server gave the player;
+#: the share of a player's looks that may be; players needed to tell the parser's fault from one player's.
+COMMAND_EVERY, COMMAND_OFF, COMMAND_SHARE, COMMAND_PLAYERS = 16, 1.0, 0.005, 3
+
+
+def commands_misread(df: pd.DataFrame) -> bool:
+    """
+    Whether the parser reads this demo's player commands wrong. A command's
+    view is the view the server then gives the player: in 60 pro matches read
+    right, no player's was off in more than 0.1 % of the ticks. A parser older
+    than the way the demo stores the commands repeats old ones, for nearly
+    every player and in 0.5 to 12 % of them. One player alone (fake angles)
+    is that player's doing and no reason to refuse the match.
+    """
+    if not {"usercmd_viewangle_x", "usercmd_viewangle_y", "pitch", "yaw", "steamid"}.issubset(df.columns):
+        return False
+    pitch = pd.to_numeric(df["usercmd_viewangle_x"], errors="coerce") - pd.to_numeric(df["pitch"], errors="coerce")
+    yaw = pd.to_numeric(df["usercmd_viewangle_y"], errors="coerce") - pd.to_numeric(df["yaw"], errors="coerce")
+    off = np.hypot(pitch, (yaw + 180.0) % 360.0 - 180.0)
+    known = off.notna() & df["is_alive"].eq(True) & df["team_num"].isin([2, 3]) & ~df["steamid"].astype(str).isin(["0", ""])
+    share = (off[known] > COMMAND_OFF).groupby(df["steamid"][known]).mean()
+    return len(share) >= COMMAND_PLAYERS and 2 * int((share > COMMAND_SHARE).sum()) > len(share)
+
+
+def refuse_newer(parser, path: str | Path) -> None:
+    """Raise `NewerDemo` for a demo whose player commands the installed parser would read wrong."""
+    fields = ["pitch", "yaw", "is_alive", "team_num", "usercmd_viewangle_x", "usercmd_viewangle_y"]
+    df = _safe(lambda: parser.parse_ticks(fields, ticks=list(range(0, LAST_TICK, COMMAND_EVERY))))
+    if df is not None and len(df) and commands_misread(df):
+        from importlib.metadata import PackageNotFoundError, version
+
+        try:
+            have = f" (demoparser2 {version('demoparser2')})"
+        except PackageNotFoundError:
+            have = ""
+        raise NewerDemo(f"{Path(path).name} was recorded by a newer Counter-Strike 2 than this tool's demo reader{have} "
+                        "knows, and the players' mouse and view would come out wrong. Nothing was written. "
+                        "Update the tool, then convert the demo again.")
+
+
 def read_part(path: str | Path, every: int = 8) -> RawPart:
     """Read one demo file: players every `every` ticks, every event, every grenade's flight."""
     from demoparser2 import DemoParser
@@ -252,6 +297,7 @@ def read_part(path: str | Path, every: int = 8) -> RawPart:
 
     parser = DemoParser(str(path))
     header = parser.parse_header()
+    refuse_newer(parser, path)
     # The largest table comes first and is cut to the thrown ones at once, so that it is gone before the next is read.
     grenades = in_flight(_safe(parser.parse_grenades))
     grenades = shared(None if grenades is None else grenades.copy())

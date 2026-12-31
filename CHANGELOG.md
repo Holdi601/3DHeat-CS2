@@ -8,6 +8,8 @@
 - **A match that cannot be read says why.**
 - **Recoil and mouse movement are right again in matches from the last weeks.** The game stores both in a new way since
   an update in late 2026. Convert those matches again to get them; older matches stay as they are.
+- **A demo from a newer game than the tool knows is refused.** It says so and writes nothing, instead of a match with
+  wrong mouse movement.
 
 ### Details
 
@@ -27,6 +29,9 @@
 - demoparser2 0.42.2 is needed: the newest demos store a player's command as the difference to the one before, and
   0.42.0 took a missing value for the last one it had seen. `cmdOff`, `mouseX` and `mouseY` of the view rows and the
   `usercmd_*` properties were wrong in 12 to 21 % of the rows read.
+- Before a demo is converted, the players' commands are compared with the views the server gave them. Where they are off
+  for more than half of the players, the parser is older than the demo and the demo is refused (`refuse_newer`). One
+  player with fake angles does not count as that.
 - Compared on five full matches (17 to 49 rounds, 7 to 29 million rows each) with a reading in one go: at least 99.96 %
   of the rows are the same. The others are ids that are now exact where a float had rounded them, a grenade's reserve
   ammunition and simulation time at the minute marks, and what is told about the bodies of people who left before the
