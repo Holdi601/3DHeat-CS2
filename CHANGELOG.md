@@ -22,6 +22,9 @@
   figures per round, reserve ammunition, what was bought) jumped to another entry of the list.
   Tables, match documents, view rows and the other sidecars are byte for byte the same, but for demos recorded since
   the game's update of late 2026 (next two points).
+- The view rows are read three times as many ticks at a time (`TICK_WINDOW`), the game rules' and the teams' properties
+  in one call: fewer passes over the demo. The first tick of each of these pieces had no velocity (`vx`, `vy`, `vz`
+  empty for every player, once in about five minutes); now it has.
 - The aim punch (`punchPitch`, `punchYaw` in the table and the view rows) is read from its new place
   (`CCSPlayer_AimPunchServices.m_predictableBaseAngle`) where a demo no longer has the old one; it was empty there. The
   same spray has the same angles in both. The flinch from being hit, once part of it, is a property of its own there

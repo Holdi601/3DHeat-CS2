@@ -161,7 +161,7 @@ def test_view_reads_its_ticks_in_windows_and_keeps_a_window_the_parser_panics_on
 
     class ViewParser(Parser):
         def parse_ticks(self, props, ticks=None):
-            if ticks is not None and len(ticks) and ticks[0] == view.TICK_WINDOW and "aim_punch_angle" in props:
+            if ticks is not None and len(ticks) and view.TICK_WINDOW - 1 <= ticks[0] <= view.TICK_WINDOW and "aim_punch_angle" in props:
                 raise Panic("index out of bounds")  # the second window: aim punch cannot be read there
             df = Parser.parse_ticks(self, [p for p in props if p not in ("is_alive", "team_num", NEW_AIM_PUNCH)], ticks)
             if "is_alive" in props:
@@ -187,6 +187,27 @@ def test_view_reads_its_ticks_in_windows_and_keeps_a_window_the_parser_panics_on
     second = df["tick"].between(view.TICK_WINDOW, 2 * view.TICK_WINDOW - 1)
     assert df.loc[second, "punch"].isna().all() and df.loc[~second, "punch"].notna().all()
     assert df.loc[second, "x"].notna().all()
+
+
+def test_the_views_windows_leave_no_gap_in_the_velocity(monkeypatch):
+    """The parser takes the velocity from the tick before in the same call: the first tick of each window had none."""
+    import demoparser2
+
+    class Moving(Parser):
+        def parse_ticks(self, props, ticks=None):
+            given = [p for p in props if p not in ("is_alive", "team_num", NEW_AIM_PUNCH) and not p.startswith("velocity")]
+            df = Parser.parse_ticks(self, given, ticks)
+            df["is_alive"], df["team_num"] = True, 2
+            for p in props:
+                if p.startswith("velocity"):
+                    df[p] = np.where(df["tick"] == df["tick"].min(), np.nan, 1.5)
+            return df
+
+    last = 2 * view.TICK_WINDOW + 99
+    monkeypatch.setattr(demoparser2, "DemoParser", lambda path: Moving(path, last=last))
+    df = view._read_ticks("x.dem", {"7656"}, last)
+    assert len(df) == last + 1 and not df.duplicated(["tick", "steamid"]).any()
+    assert set(df.loc[df["vx"].isna(), "tick"]) == {0}  # only the demo's very first
 
 
 def _work(name, files, tag):

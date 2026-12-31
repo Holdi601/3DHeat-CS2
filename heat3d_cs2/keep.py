@@ -580,6 +580,7 @@ def read_props(path: str | Path, unread: list[str], last_tick: int | None = None
     grenade = [f for f in listed if f.startswith("Grenade.")]
     rules = [f for f in listed if f.startswith("CCSGameRulesProxy.")]
     teams = [f for f in listed if f.startswith("CCSTeam.")]
+    is_rules = set(rules)
     player = [f for f in listed if f not in set(grenade + rules + teams)] + USERCMD
     if last_tick is None:
         last_tick = int(parser.parse_ticks(["team_num"])["tick"].max())
@@ -611,13 +612,16 @@ def read_props(path: str | Path, unread: list[str], last_tick: int | None = None
             players_per_tick = max(players_per_tick, per_tick)
             if table is not None:
                 yield table
-        for group in (rules, teams):
-            for batch, df in _passes(lambda b: demo.parse_ticks(b + ["team_num"], ticks=ticks), split(group), missed, suspect):
+        # The rules' and the teams' are few: in one call where they fit, each still a table of its own.
+        both = split(rules + teams)
+        for calls in [both] if len(both) == 1 else [split(rules), split(teams)]:
+            for batch, df in _passes(lambda b: demo.parse_ticks(b + ["team_num"], ticks=ticks), calls, missed, suspect):
                 got.update(batch)
-                table = _group_table(batch, df, start, group is rules, follow)
+                for of_rules in (True, False):
+                    table = _group_table([x for x in batch if (x in is_rules) == of_rules], df, start, of_rules, follow)
+                    if table is not None:
+                        yield table
                 del df
-                if table is not None:
-                    yield table
 
     def grenades(demo, props: list[str], start: int = 0, end: int = 1 << 31, follow: _Running | None = None):
         """The grenades' properties: the parser gives them whole, so as many at a time as the budget holds for their
