@@ -56,7 +56,7 @@ def _version() -> str | None:
 
 
 def convert(name: str, files: list[Path], folder: Path, every: int, bulk: bool = True, container: bool = True,
-            levels: str | None = None) -> str:
+            levels: str | None = None, game: str | None = None, source2viewer: str | None = None) -> str:
     from .demo import read_part
     from .match import build_match, chains
     from .output import write
@@ -79,7 +79,8 @@ def convert(name: str, files: list[Path], folder: Path, every: int, bulk: bool =
             lines.append(f"{label}: no complete round in {len(raws)} file(s) - nothing written")
             continue
         # A folder per map: a heatmap is of one map, so loading one folder is loading one map.
-        data, doc = write(match, folder / (match.map or "unknown"), bulk=bulk, levels=levels)
+        data, doc = write(match, folder / (match.map or "unknown"), bulk=bulk, levels=levels, game=game,
+                          source2viewer=source2viewer)
         score = " ".join(f"{t} {s}" for t, s in match.rounds[-1].score.items()) if match.rounds else "no rounds"
         cut = f", {len(match.incomplete)} incomplete round(s) left out" if match.incomplete else ""
         late = f", recorded from round {match.rounds[0].number}" if match.rounds and match.rounds[0].number > 1 else ""
@@ -129,7 +130,8 @@ def _demos(args) -> int:
         return 0
     jobs = max(1, min(args.jobs or max(1, (os.cpu_count() or 2) // 2), len(todo)))
     print(f"{len(todo)} match(es), {jobs} at a time")
-    failed = each(convert, todo, jobs, folder, args.every, not args.no_bulk, not args.loose, args.levels)
+    failed = each(convert, todo, jobs, folder, args.every, not args.no_bulk, not args.loose, args.levels, args.game,
+                  args.source2viewer)
     for d in [p for p in folder.iterdir() if p.is_dir()] if folder.is_dir() else []:
         try:
             d.rmdir()  # only an empty one goes
@@ -356,6 +358,9 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--levels", help="the levels folder with the maps' .glb (`map`), for tracing what the hits went through "
                                     "(default HEAT3D_LEVELS, else the 3DHeat levels folder; without a map's .glb its hits are "
                                     "not traced, and whether one went through something is told by its damage alone)")
+    d.add_argument("--game", help="the CS2 install folder, when Steam does not know it (each shot's inaccuracy is split by "
+                                  "its weapon files; without an install only the recorded total is written)")
+    d.add_argument("--source2viewer", help="Source2Viewer-CLI executable, when it is not on PATH")
     d.set_defaults(run=_demos)
     w = sub.add_parser("view", help="demos -> only the `view` sidecar (every tick's view and line of sight), beside "
                                     "matches already written")

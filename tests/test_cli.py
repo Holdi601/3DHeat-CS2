@@ -40,7 +40,7 @@ def test_a_converted_match_is_named_by_what_it_is_and_known_again(tmp_path, monk
     monkeypatch.setattr("heat3d_cs2.match.chains", lambda raws: [raws])
     monkeypatch.setattr("heat3d_cs2.match.build_match", lambda raws, label, levels=None: match)
 
-    def write(m, folder, bulk=True, levels=None):
+    def write(m, folder, bulk=True, levels=None, game=None, source2viewer=None):
         folder.mkdir(parents=True, exist_ok=True)
         data, doc = folder / f"{m.name}.parquet", folder / f"{m.name}.match.json"
         data.write_bytes(b"x")

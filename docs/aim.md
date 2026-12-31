@@ -42,6 +42,34 @@ compensation puts the target where the shooter saw it).
 An `impact` row marks where the bullet passed the target (`reason` `hit` for a hit). Shotguns are left out: which
 pellet struck is not known.
 
+## How wide the spread was, and why
+
+Each `shot` row carries the inaccuracy the server drew the bullet with (`inaccuracy`, from the shot's own account:
+exact, it puts the bullet's line on the impact the demo records) and its place in the burst (`recoilIndex`). With
+CS2 installed, the converter reads the weapon files of that install while it converts (`scripts/weapons.vdata`,
+through Source2Viewer; `--game` and `--source2viewer` where Steam or PATH do not know them) and splits the total:
+
+| Column | Meaning | Where from |
+|---|---|---|
+| `inaccBase` | standing or crouched (by how far the player crouched; in the air the standing value) | the game's files |
+| `inaccScope` | what the scope, or the weapon's second mode, changes against that | the game's files |
+| `inaccAir` | in the air: the weapon's jump value | the game's files |
+| `inaccFire` | what the shots before it in the burst still add: each adds the weapon's fire value, which falls to a tenth in its recovery time | worked out from the files |
+| `inaccRest` | movement and the rest: `inaccuracy` less the four above | the recorded total less the known parts |
+| `recoilMagnitude`, `recoilAngleVariance` | the weapon's recoil kick and how far its direction varies | the game's files |
+
+The measured kick is the aim punch (`punchPitch`, `punchYaw`, every tick in the view rows); no recoil sum is worked
+out. Movement is not worked out either: the game's speed curve is not in its files, and the published curve of the
+older game was about a third off on running shots. The game's values are read from the user's own install each time
+and stay in their converted files; this tool keeps no table of them. Without an install only `inaccuracy` and
+`recoilIndex` are written, and `selfCheck.sizes.source` in the match document says why (`parts` false).
+
+Checked on one local demo (2,828 shots) against the server's own value, the states taken from the view rows: first
+shots standing still and crouched still matched to a median of 0 % (p90 12 % and 1 %), scoped shots 0.9 % (p90 23 %),
+shots in a burst 1.8 % (p90 21 %). In the air (15 shots) the jump value covers about half; the rest of it depends on
+how fast the player climbed or fell and stays in `inaccRest`. The states on the table are sampled 8 times a second,
+so a crouch begun just before a shot can land in `inaccRest` (on that demo 5 % of the shots had a rest below zero).
+
 ## Walls
 
 With the map's level (the one `map` writes), the line from the eye to the target's chest is traced through the

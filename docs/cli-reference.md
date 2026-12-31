@@ -43,29 +43,37 @@ options:
 ```text
 usage: heat3d_cs2 demos [-h] -o OUT [--every EVERY] [--jobs JOBS] [--map MAP]
                         [--force] [--no-bulk] [--container] [--loose]
-                        [--levels LEVELS]
+                        [--levels LEVELS] [--game GAME]
+                        [--source2viewer SOURCE2VIEWER]
                         paths [paths ...]
 
 positional arguments:
-  paths            demo files or folders
+  paths                 demo files or folders
 
 options:
-  -h, --help       show this help message and exit
-  -o, --out OUT    folder to write into
-  --every EVERY    sample players every N ticks (64 a second; default 8: 8 a second)
-  --jobs JOBS      matches converted at once (default: half the cores)
-  --map MAP        only matches whose file name contains this text
-  --force          rewrite matches already written
-  --no-bulk        leave the entity stream, the players' commands and the animation
-                   (over half a demo's size) out of the packets sidecar; the self-
-                   check counts them lost
-  --container      pack each match into one .3dheat file (the default)
-  --loose          keep each match as separate files (table, match.json, sidecars),
-                   not one .3dheat container
-  --levels LEVELS  the levels folder with the maps' .glb (`map`), for tracing what the
-                   hits went through (default HEAT3D_LEVELS, else the 3DHeat levels
-                   folder; without a map's .glb its hits are not traced, and whether
-                   one went through something is told by its damage alone)
+  -h, --help            show this help message and exit
+  -o, --out OUT         folder to write into
+  --every EVERY         sample players every N ticks (64 a second; default 8: 8 a
+                        second)
+  --jobs JOBS           matches converted at once (default: half the cores)
+  --map MAP             only matches whose file name contains this text
+  --force               rewrite matches already written
+  --no-bulk             leave the entity stream, the players' commands and the
+                        animation (over half a demo's size) out of the packets
+                        sidecar; the self-check counts them lost
+  --container           pack each match into one .3dheat file (the default)
+  --loose               keep each match as separate files (table, match.json,
+                        sidecars), not one .3dheat container
+  --levels LEVELS       the levels folder with the maps' .glb (`map`), for tracing
+                        what the hits went through (default HEAT3D_LEVELS, else the
+                        3DHeat levels folder; without a map's .glb its hits are not
+                        traced, and whether one went through something is told by its
+                        damage alone)
+  --game GAME           the CS2 install folder, when Steam does not know it (each
+                        shot's inaccuracy is split by its weapon files; without an
+                        install only the recorded total is written)
+  --source2viewer SOURCE2VIEWER
+                        Source2Viewer-CLI executable, when it is not on PATH
 ```
 
 ## `view`
@@ -92,7 +100,7 @@ options:
 
 ```text
 usage: heat3d_cs2 map [-h] -o OUT [--game GAME] [--source2viewer SOURCE2VIEWER]
-                      [--collision-only]
+                      [--collision-only] [--no-lod-steps]
                       name
 
 positional arguments:
@@ -106,6 +114,9 @@ options:
                         Source2Viewer-CLI executable, when it is not on PATH
   --collision-only      only the collision mesh, untextured (the level as tools before
                         1.8.0 wrote it; small and quick)
+  --no-lod-steps        keep the drawn map as one mesh (default: its structures in
+                        cells with simplified shapes for the distance, so 3DHeat's
+                        Level detail has steps; Full stays the map as written)
 ```
 
 ## `layouts`
@@ -293,8 +304,6 @@ Read from a conversion of the tests' synthetic demo. What each column means:
 | `spotted` | int8 |
 | `spottedBy` | dictionary<values=string, indices=int32, ordered=0> |
 | `inventory` | dictionary<values=string, indices=int32, ordered=0> |
-| `agent` | dictionary<values=string, indices=int32, ordered=0> |
-| `agentItem` | int32 |
 | `ammo` | int16 |
 | `ammoReserve` | int16 |
 | `shotsFired` | int16 |
@@ -317,6 +326,8 @@ Read from a conversion of the tests' synthetic demo. What each column means:
 | `cashSpent` | int32 |
 | `cashSpentTotal` | int32 |
 | `roundStartEquipment` | int32 |
+| `agent` | dictionary<values=string, indices=int32, ordered=0> |
+| `agentItem` | int32 |
 | `state_helmet` | int8 |
 | `state_defuser` | int8 |
 | `state_kevlar` | int8 |
@@ -325,6 +336,76 @@ Read from a conversion of the tests' synthetic demo. What each column means:
 | `state_utility` | int16 |
 | `state_weapon` | dictionary<values=string, indices=int32, ordered=0> |
 | `earn_round_cs2` | int16 |
+| `volley` | float |
+| `aimH` | float |
+| `aimV` | float |
+| `shells` | float |
+| `aimDistance` | float |
+| `dispH` | float |
+| `dispV` | float |
+| `unitMetres` | float |
+| `ellipseSide` | float |
+| `ellipseAlong` | float |
+| `targetHow` | dictionary<values=string, indices=int32, ordered=0> |
+| `alsoNear` | dictionary<values=string, indices=int32, ordered=0> |
+| `targetYaw` | float |
+| `targetLength` | float |
+| `targetBeam` | float |
+| `targetHeight` | float |
+| `aimSide` | float |
+| `aimUp` | float |
+| `leadX` | float |
+| `leadY` | float |
+| `leadSide` | float |
+| `turnSide` | float |
+| `targetTurned` | float |
+| `targetSideSpeed` | float |
+| `hits` | float |
+| `hitsExpected` | float |
+| `hitsBest` | float |
+| `luckJudged` | float |
+| `endsSeen` | float |
+| `salvoHit` | float |
+| `seconds` | float |
+| `toX` | float |
+| `toY` | float |
+| `toZ` | float |
+| `fromX` | float |
+| `fromY` | float |
+| `fromZ` | float |
+| `reason` | dictionary<values=string, indices=int32, ordered=0> |
+| `upLift` | float |
+| `upOff` | float |
+| `aimOnBody` | float |
+| `bulletOnBody` | float |
+| `cover` | float |
+| `coverAt` | float |
+| `coverThickness` | float |
+| `missKind` | dictionary<values=string, indices=int32, ordered=0> |
+| `missRole` | dictionary<values=string, indices=int32, ordered=0> |
+| `missDistance` | float |
+| `missRight` | float |
+| `missUp` | float |
+| `missFwd` | float |
+| `missPassUp` | float |
+| `impactX` | float |
+| `impactY` | float |
+| `impactZ` | float |
+| `closeX` | float |
+| `closeY` | float |
+| `closeZ` | float |
+| `missCalc` | float |
+| `burst` | float |
+| `missNear` | float |
+| `inaccuracy` | float |
+| `recoilIndex` | float |
+| `inaccBase` | float |
+| `inaccScope` | float |
+| `inaccAir` | float |
+| `inaccFire` | float |
+| `inaccRest` | float |
+| `recoilMagnitude` | float |
+| `recoilAngleVariance` | float |
 | `mapSide` | int8 |
 | `mapSideFrom` | dictionary<values=string, indices=int32, ordered=0> |
 

@@ -1,6 +1,24 @@
 # Changelog
 
 
+## 1.16.0
+
+- **Each shot says how wide its spread was, and why.** The inaccuracy the server drew the bullet with is on every shot.
+  With CS2 installed, it is split by the weapon's own values into standing or crouched, the scope, being in the air,
+  the shots before it in the burst, and the rest (movement). Without an install only the total is written.
+
+### Details
+
+- New columns on `shot` rows: `inaccuracy` and `recoilIndex` (from the shot's own account), and with an install
+  `inaccBase`, `inaccScope`, `inaccAir` (the game's files), `inaccFire` (worked out from the files: each shot adds the
+  fire value, which falls to a tenth in the recovery time), `inaccRest` (the recorded total less those: movement and
+  the rest), `recoilMagnitude`, `recoilAngleVariance` (the game's files). `heat3d_cs2/sizes.py`; docs/aim.md.
+- The weapon values are read from the user's install while converting (`scripts/weapons.vdata` through
+  Source2Viewer, item numbers from `items_game.txt`); the tool keeps no table of them. `demos` takes `--game` and
+  `--source2viewer`. `selfCheck.sizes` names the source, or why there are no parts.
+- Movement is not worked out: the game's speed curve is not in its files. Checked against the server's own value on a
+  local demo: base, scope and burst within a median of 2 %.
+
 ## 1.15.0
 
 - **Matches convert much faster.** A full match needs less than half of the computing time it needed before.

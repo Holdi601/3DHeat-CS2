@@ -41,7 +41,7 @@ import numpy as np
 import pandas as pd
 
 from . import events as more
-from . import aiming, impact, wallbang
+from . import aiming, impact, sizes, wallbang
 from .demo import OVERTIME, TICKRATE, RawPart
 
 TRADE_SECONDS = 5.0
@@ -600,6 +600,8 @@ ROW_COLUMNS += STATE_COLUMNS + ["earn_round_cs2"]
 #: Each bullet's aim, its own line and its target (aiming.py): the `salvo` rows' columns, and `volley`, `aimH`, `aimV`
 #: on the `shot` rows.
 ROW_COLUMNS += [c for c in aiming.COLUMNS if c not in ROW_COLUMNS]
+#: Each shot's inaccuracy, recorded, and its parts from the install's weapon files (sizes.py).
+ROW_COLUMNS += [c for c in sizes.COLUMNS if c not in ROW_COLUMNS]
 
 #: Round rewards in competitive play: a win (by the bomb or a defuse, more),
 #: the loss bonus by the losing streak, the planting side's bonus for a lost
@@ -685,6 +687,7 @@ NUMERIC = {
 NUMERIC |= set(STATE_COLUMNS) - {"state_weapon"}
 NUMERIC |= set(more.EXTRA_NUMERIC) | {c for c in more.SAMPLE_COLUMNS if c not in more.TEXT_SAMPLES}
 NUMERIC |= set(aiming.COLUMNS) - aiming.TEXT
+NUMERIC |= set(sizes.COLUMNS)
 
 
 def _event_rows(part: _Part, origin: float, prefix: str, df: pd.DataFrame, event: str, **extra) -> dict:

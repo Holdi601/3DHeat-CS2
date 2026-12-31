@@ -149,15 +149,22 @@ def table(match: Match) -> pa.Table:
     return pa.Table.from_arrays(arrays, schema=schema)
 
 
-def write(match: Match, folder: str | Path, bulk: bool = True, levels: str | Path | None = None) -> tuple[Path, Path]:
+def write(match: Match, folder: str | Path, bulk: bool = True, levels: str | Path | None = None,
+          game: str | None = None, source2viewer: str | None = None) -> tuple[Path, Path]:
     """
     `<match>.parquet` and `<match>.match.json` in `folder`, and beside them
     the sidecars with everything else the demo holds (`keep.py`; `bulk`
     False leaves out the entity stream, the players' commands and the
     animation, which the self-check then counts lost). The document is
     written last: a match with its table and document is a finished one.
+    Each shot's inaccuracy and its parts from the install's weapon files
+    (`sizes.py`; `game` and `source2viewer` where Steam or PATH do not know them).
     """
+    from . import sizes
     from .keep import write_sidecars
+
+    values, why = sizes.read_install(game, source2viewer)
+    match.rows, sizes_check = sizes.apply(match.rows, values, why)
 
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -171,7 +178,7 @@ def write(match: Match, folder: str | Path, bulk: bool = True, levels: str | Pat
         raw.samples, raw.grenades = raw.samples[["tick"]].copy(), None
     document["selfCheck"] = {"completeness": write_sidecars(match, folder, bulk=bulk, levels=levels),
                              "mapSide": side_check(match.rows, t.column(mapside.SIDE).to_numpy()),
-                             "aim": match.aim}
+                             "aim": match.aim, "sizes": sizes_check}
     pq.write_table(heat3d_check.stamp(t, document, "cs2"), data, compression="snappy", row_group_size=256_000)
     doc.write_text(json.dumps(document, indent=1, ensure_ascii=False), encoding="utf-8")
     return data, doc
