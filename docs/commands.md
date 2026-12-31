@@ -148,18 +148,15 @@ holds every sampled player row of its match (roughly ten players times
 64 / *N* rows per second of recording) before writing.
 
 The sidecars take longer than the table: every property the parser reads is
-read at every tick, a window of ticks at a time, and the grenades' as few
-properties at a time as their rows need (each parser call's table is let go
-before the next one), then the demo is walked once more for its frames and
-messages. A long 2026 pro demo (about 500 MB) takes about ten minutes on a
-desktop (about an hour on 1.5 slow cores) and stays under 4 GB of memory per
-job; the view rows are read a window of ticks at a time too.
-`HEAT3D_CS2_BUDGET_MB` (default 600) is what one parser call may hold. The
-grenades come from the parser only whole (every grenade's every tick, 3-4
-million rows on a long match), so at 600 MB each of their ~240 properties is
-a pass over the demo of its own, about half the time of a match. Where a job
-has more memory, `HEAT3D_CS2_BUDGET_MB=3000` reads them ~20 at a time (a job
-then peaks about 2.5 GB higher, ~5.5 GB).
+read at every tick. The demo is cut at its full packets for that, one a
+minute, where the game writes everything anew: each piece is a small demo the
+parser reads in a moment, instead of going through the whole file for every
+call. What a full packet tells differently from the frames before it (a
+player's figures per round, a weapon's reserve ammunition) is read from the
+whole demo in one go, so the values are those of a demo read from its start
+to its end. A demo without full packets is read whole, as before 1.15.0,
+@NUMBERS@
+`HEAT3D_CS2_BUDGET_MB` (default 600) is what one parser call may hold.
 
 ## `view` - only the view sidecar
 

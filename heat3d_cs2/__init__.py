@@ -9,4 +9,4 @@ into level geometry.
 See README.md.
 """
 
-__version__ = "1.14.0"
+__version__ = "1.15.0"

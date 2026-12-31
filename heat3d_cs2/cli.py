@@ -142,6 +142,17 @@ def _demos(args) -> int:
 DIED = "its converter process was ended from outside (out of memory?)"
 
 
+def _told(fn, *args):
+    """`fn(*args)`; what goes wrong comes back as text. The demo parser's own exceptions do not travel from one process
+    to another, and the match then failed with "Can't pickle ..." instead of what was wrong with its demo."""
+    try:
+        return fn(*args)
+    except BaseException as e:  # noqa: BLE001 - a panic in the parser is a BaseException
+        if isinstance(e, (KeyboardInterrupt, SystemExit)):
+            raise
+        raise RuntimeError(str(e) or type(e).__name__) from None
+
+
 def each(fn, todo: dict, jobs: int, *rest) -> int:
     """
     `fn(name, files, *rest)` for every match, `jobs` at a time, each result
@@ -160,7 +171,7 @@ def each(fn, todo: dict, jobs: int, *rest) -> int:
             futures = {}
             for name, files in items.items():
                 try:
-                    futures[pool.submit(fn, name, files, *rest)] = (name, files)
+                    futures[pool.submit(_told, fn, name, files, *rest)] = (name, files)
                 except BrokenProcessPool:
                     broken[name] = files
             for done in as_completed(futures):

@@ -204,6 +204,19 @@ def test_a_match_whose_process_dies_does_not_take_the_others_down(capsys, jobs):
     assert cli.each(_work, {"dies": []}, 1, "t") == 1
 
 
+def _refuses(name, files, tag):
+    class Exception_(Exception):  # like demoparser2's: its class cannot be found by name, so it cannot be pickled
+        pass
+
+    raise Exception_("EntityNotFound")
+
+
+def test_a_failure_that_cannot_travel_between_processes_keeps_its_reason(capsys):
+    assert cli.each(_refuses, {"a": []}, 1, "t") == 1
+    out = capsys.readouterr().out
+    assert "a: failed - EntityNotFound" in out and "pickle" not in out
+
+
 def test_more_memory_per_job_reads_the_grenades_in_fewer_calls():
     import subprocess
     import sys

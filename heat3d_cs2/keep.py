@@ -39,7 +39,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
-from . import stream
+from . import pieces, stream
 from .demo import EVENT_PLAYER, TICKRATE
 from .events import plain
 
@@ -393,7 +393,7 @@ def _passes(read, batches: list[list[str]], unread: list[str], panicked: list[st
     go of a table before taking the next: only one parser call's table is held
     at a time.
     """
-    stack = list(reversed(batches))
+    stack = [b for b in reversed(batches) if b]
     while stack:
         batch = stack.pop()
         _trim()
@@ -455,7 +455,66 @@ def _grenade_weight(prop: str, seen: int | None) -> int:
     return 2 if _NUMBER.search(prop) else OBJECT
 
 
-def _player_table(batch: list[str], df: pd.DataFrame, start: int, ticks: int):
+class _Running:
+    """
+    What each property last was, over the pieces of a demo. A piece starts from a full packet, which leaves out what
+    nobody can see (a dead player's pawn): such a value is empty there until it is written again. Written again as it
+    was, it did not change, and is no row.
+    """
+
+    def __init__(self):
+        self.last: dict[str, dict[int, object]] = {}
+
+    def follow(self, found: dict | None, ends: dict[int, int] | None = None, gone: set[int] | None = None) -> dict | None:
+        """One property's changes in a piece without those that only say again what was there. `ends`: only entities in
+        it can have been there before (grenades), up to that tick; `gone`: entities that are not there any more."""
+        if found is None:
+            return None
+        last = self.last.setdefault(found["type"], {})
+        entity = found["entity"]
+        values = found.get("value")
+        kind = "value"
+        if values is None:
+            kind = "vector" if "vector" in found else "decoded"
+            values = [tuple(v) if isinstance(v, list) else v for v in found[kind]]
+        first = np.flatnonzero(np.r_[True, entity[1:] != entity[:-1]]) if len(entity) else []
+        again = []
+        for i in first:
+            e = int(entity[i])
+            if (ends is None or found["tick"][i] <= ends.get(e, -1)) and e in last and _same(last[e], (kind, values[i])):
+                again.append(i)
+        for i in np.r_[first[1:], len(entity)] - 1 if len(entity) else []:
+            last[int(entity[i])] = (kind, values[i])
+        for e in gone or ():
+            last.pop(e, None)
+        if not again:
+            return found
+        stay = np.ones(len(entity), bool)
+        stay[again] = False
+        return _only(found, stay)
+
+
+def _same(a: tuple, b: tuple) -> bool:
+    if a == b:
+        return True
+    return a[0] == b[0] == "value" and a[1] != a[1] and b[1] != b[1]
+
+
+def _only(found: dict, stay: np.ndarray) -> dict | None:
+    """Some of a property's changes."""
+    if not stay.any():
+        return None
+    keep = found["keep"].copy()
+    keep[np.flatnonzero(keep)[~stay]] = False
+    out = {"tick": found["tick"][stay], "entity": found["entity"][stay], "type": found["type"], "keep": keep}
+    for k in ("value", "vector", "decoded"):
+        if k in found:
+            v = found[k]
+            out[k] = v[stay] if isinstance(v, np.ndarray) else [x for x, ok in zip(v, stay) if ok]
+    return out
+
+
+def _player_table(batch: list[str], df: pd.DataFrame, start: int, ticks: int, running: _Running | None = None):
     """A window of `ticks` ticks: its players' properties as change rows (None: nothing in it), and the players a
     tick it held."""
     if not len(df) or "entity_id" not in df:
@@ -465,12 +524,12 @@ def _player_table(batch: list[str], df: pd.DataFrame, start: int, ticks: int):
     order = np.lexsort((df["tick"].to_numpy(), df["entity_id"].to_numpy()))
     tick = df["tick"].to_numpy()[order]
     entity = df["entity_id"].to_numpy(dtype=np.int64)[order]
-    found = [_from(changes(c, tick, entity, df[c].to_numpy()[order]), start) for c in batch]
+    found = [_followed(_from(changes(c, tick, entity, df[c].to_numpy()[order]), start), running) for c in batch]
     table = _props_table([f for f in found if f], _labels(df["name"])[order], _labels(df["steamid"])[order])
     return table, int(np.ceil(len(df) / max(1, ticks)))
 
 
-def _group_table(batch: list[str], df: pd.DataFrame, start: int, rules: bool):
+def _group_table(batch: list[str], df: pd.DataFrame, start: int, rules: bool, running: _Running | None = None):
     """A window's game rules' (one row a tick) or teams' (one a team a tick) properties as change rows."""
     if not batch or not len(df):
         return None
@@ -483,18 +542,35 @@ def _group_table(batch: list[str], df: pd.DataFrame, start: int, rules: bool):
         entity = df["team_num"].to_numpy(dtype=np.int64)
         names = np.full(len(df), "CCSTeam", dtype=object)
     tick = df["tick"].to_numpy()
-    found = [_from(changes(c, tick, entity, df[c].to_numpy()), start) for c in batch]
+    found = [_followed(_from(changes(c, tick, entity, df[c].to_numpy()), start), running) for c in batch]
     return _props_table([f for f in found if f], names, np.full(len(df), "", dtype=object))
 
 
-def _grenade_table(batch: list[str], df: pd.DataFrame):
-    """The grenades' properties as change rows: each grenade by its own entity, its thrower as the player."""
-    if not len(df):
+def _followed(found: dict | None, running: _Running | None, *where) -> dict | None:
+    return running.follow(found, *where) if running else found
+
+
+def _grenade_table(batch: list[str], df: pd.DataFrame, start: int = 0, end: int = 1 << 31, running: _Running | None = None):
+    """The grenades' properties as change rows from tick `start` to `end` (the tick before `start` only tells what was
+    there already): each grenade by its own entity, its thrower as the player."""
+    if not len(df):  # no grenade in this minute: a table without columns
         return None
+    if start or end < 1 << 31:
+        df = df[(df["tick"] >= start - 1) & (df["tick"] <= end)]
+        if not len(df):
+            return None
     df = df.sort_values(["grenade_entity_id", "tick"], kind="stable")
     tick = df["tick"].to_numpy()
     entity = df["grenade_entity_id"].to_numpy(dtype=np.int64)
-    found = [changes(c, tick, entity, df[c].to_numpy(), gaps=True) for c in batch]
+    where = ()
+    if running:
+        # Flights: from where to where each grenade is there without a gap (an entity's number is used again).
+        cut = np.flatnonzero(np.r_[True, (entity[1:] != entity[:-1]) | (tick[1:] - tick[:-1] > 1)])
+        ends = np.r_[cut[1:], len(tick)] - 1
+        before = {int(entity[a]): int(tick[z]) for a, z in zip(cut, ends) if tick[a] < start}
+        stays = {int(entity[a]) for a, z in zip(cut, ends) if tick[z] == end}
+        where = (before, set(entity.tolist()) - stays)
+    found = [_followed(_from(changes(c, tick, entity, df[c].to_numpy(), gaps=True), start), running, *where) for c in batch]
     return _props_table([f for f in found if f], _labels(df["grenade_type"]), _labels(df["steamid"]))
 
 
@@ -523,56 +599,180 @@ def read_props(path: str | Path, unread: list[str], last_tick: int | None = None
     player = [f for f in listed if f not in set(grenade + rules + teams)] + USERCMD
     if last_tick is None:
         last_tick = int(parser.parse_ticks(["team_num"])["tick"].max())
-    # Properties the parser panics on (at the probe's ticks, or alone in a window): read in a batch of their own
-    # in every window, so they never make a big batch fail and split (each split is another pass over the demo).
+    # Properties the parser panics on (at the probe's ticks, or alone in a window): read in a call
+    # of their own in every window, so they never make a big batch fail and split (each split is another call).
     suspect: list[str] = []
-    weight = _weights(parser, listed + USERCMD, [last_tick // 2, last_tick // 2 + 1], suspect)
+    gsuspect: list[str] = []
     # A property missing from one window can be there in the next: unread is what no call gave.
     missed: list[str] = []
     got: set[str] = set()
+    weight: dict[str, int] = {}
     players_per_tick = 12
-    for start in range(0, last_tick + 1, WINDOW):
-        ticks = list(range(max(0, start - 1), min(start + WINDOW, last_tick + 1)))
+    running = _Running()
+
+    def groups(demo, start: int, ticks: list[int], props: set[str] | None = None, follow: _Running | None = None):
+        """The players', the rules' and the teams' properties (of `props`, where given) of a window of ticks."""
+        nonlocal players_per_tick
         rows = players_per_tick * len(ticks)
-
-        def window(b, ticks=ticks, extra=("entity_id",)):
-            return parser.parse_ticks(b + list(extra), ticks=ticks)
-
         odd = set(suspect)
-        batches = _batches([x for x in player if x not in odd], weight, rows, BASE_TICKS)
-        batches += _batches([x for x in player if x in odd], weight, rows, BASE_TICKS)
-        for batch, df in _passes(window, batches, missed, suspect):
+
+        def split(group):
+            group = [x for x in group if props is None or x in props]
+            return _batches([x for x in group if x not in odd], weight, rows, BASE_TICKS) + [[x] for x in group if x in odd]
+
+        for batch, df in _passes(lambda b: demo.parse_ticks(b + ["entity_id"], ticks=ticks), split(player), missed, suspect):
             got.update(batch)
-            table, per_tick = _player_table(batch, df, start, len(ticks))
+            table, per_tick = _player_table(batch, df, start, len(ticks), follow)
             del df
             players_per_tick = max(players_per_tick, per_tick)
             if table is not None:
                 yield table
-
         for group in (rules, teams):
-            read = lambda b, ticks=ticks: parser.parse_ticks(b + ["team_num"], ticks=ticks)  # noqa: E731
-            gb = _batches([x for x in group if x not in odd], weight, rows, BASE_TICKS)
-            gb += _batches([x for x in group if x in odd], weight, rows, BASE_TICKS)
-            for batch, df in _passes(read, gb, missed, suspect):
+            for batch, df in _passes(lambda b: demo.parse_ticks(b + ["team_num"], ticks=ticks), split(group), missed, suspect):
                 got.update(batch)
-                table = _group_table(batch, df, start, group is rules)
+                table = _group_table(batch, df, start, group is rules, follow)
                 del df
                 if table is not None:
                     yield table
 
-    # The grenades come whole: as many properties at a time as the budget holds for their rows (every grenade's
-    # every tick: millions of rows on a long match).
-    rows = len(parser.parse_grenades())
-    gweight = {g: _grenade_weight(g, weight.get(g)) for g in grenade}
-    for batch, df in _passes(lambda b: parser.parse_grenades(extra=b), _batches(grenade, gweight, rows, BASE_GRENADES),
-                             missed):
-        got.update(batch)
-        table = _grenade_table(batch, df)
-        del df
-        if table is not None:
-            yield table
+    def grenades(demo, props: list[str], start: int = 0, end: int = 1 << 31, follow: _Running | None = None):
+        """The grenades' properties: the parser gives them whole, so as many at a time as the budget holds for their
+        rows (every grenade's every tick: millions of rows on a long match)."""
+        if not props:
+            return
+        rows = len(demo.parse_grenades())
+        gweight = {g: _grenade_weight(g, weight.get(g)) for g in props}
+        odd = set(gsuspect)
+        batches = _batches([g for g in props if g not in odd], gweight, rows, BASE_GRENADES) + [[g] for g in props if g in odd]
+        for batch, df in _passes(lambda b: demo.parse_grenades(extra=b), batches, missed, gsuspect):
+            got.update(batch)
+            table = _grenade_table(batch, df, start, end, follow)
+            del df
+            if table is not None:
+                yield table
+
+    def whole(props: set[str] | None):
+        """Properties read over the whole demo in one go, a window of ticks at a time."""
+        heavy = sum(weight.get(x, OBJECT) for x in props) if props else 0
+        window = max(WINDOW, BUDGET // (CELL * players_per_tick * (heavy + BASE_TICKS))) if props else WINDOW
+        for start in range(0, last_tick + 1, window):
+            yield from groups(in_one_go if props else parser, start,
+                              list(range(max(0, start - 1), min(start + window, last_tick + 1))), props)
+        yield from grenades(parser, [g for g in grenade if props is None or g in props])
+
+    in_one_go = _InOneGo(parser, listed)
+    with pieces.files(path) as (parts, write):
+        # Each piece is a demo of a minute: all its properties in a few calls of a tenth of a second.
+        demos, odd_starts, weight, suspect = _starts(parts, write, last_tick, player + rules + teams)
+        if demos:
+            tails = {x.split(".", 1)[-1] for x in odd_starts}
+            odd_starts |= {g for g in grenade if g.split(".", 1)[-1] in tails}
+            fine = {x for x in player + rules + teams if x not in odd_starts}
+            for k, part in enumerate(demos):
+                demo = DemoParser(write(part))
+                # The first tick is the piece's before too (its last): it only tells what was there already.
+                start = part.first + 1 if k else 0
+                end = min(part.last, last_tick)
+                yield from groups(demo, start, list(range(part.first if k else 0, end + 1)), fine, running)
+                yield from grenades(demo, [g for g in grenade if g not in odd_starts], start, part.last, running)
+                del demo
+            if odd_starts:
+                yield from whole(odd_starts)
+        else:  # no full packets to cut at: the whole demo for every call
+            weight.update(_weights(parser, listed + USERCMD, [last_tick // 2, last_tick // 2 + 1], suspect))
+            yield from whole(None)
     _trim()
     unread.extend(sorted(set(missed) - got))
+
+
+#: Properties the parser reads a demo in one go for (it reads the parts between full packets side by side otherwise).
+_ONE_GO = (
+    "CCSPlayerPawn.CCSPlayer_MovementServices.m_bDucked",
+    "CCSPlayerPawn.CCSPlayer_MovementServices.m_bDucking",
+    "CCSPlayerPawn.CCSPlayer_MovementServices.m_flLastDuckTime",
+    "CCSPlayerPawn.CCSPlayer_WeaponServices.m_flNextAttack",
+)
+
+
+#: Told by a weapon's first packet and by no full packet after it, so a piece does not know it.
+_LEFT_OUT = {"Weapon.m_flSimulationTime"}
+
+
+class _InOneGo:
+    """The parser made to read a demo from its start to its end, without starting anew at each full packet."""
+
+    def __init__(self, parser, listed: list[str]):
+        self.parser = parser
+        self.extra = [x for x in _ONE_GO if x in listed][:1]
+
+    def parse_ticks(self, props: list[str], ticks: list[int]):
+        return self.parser.parse_ticks(props + [x for x in self.extra if x not in props], ticks=ticks)
+
+
+def _starts(parts: list, write, last_tick: int, props: list[str]):
+    """
+    The pieces up to `last_tick` (none where the parser does not read one of them by itself), and the properties that
+    do not start in every piece as the one before left them: a property that stands for a whole list (a player's
+    figures per round, a weapon's reserve ammunition) is told as the entry written last, and a full packet writes them
+    all. Those have to be read in one go. Then the properties' weights, and those the parser panics on.
+    """
+    from demoparser2 import DemoParser
+
+    parts = [p for p in parts if p.first < last_tick]
+    odd: set[str] = set()
+    weight: dict[str, int] = {}
+    suspect: list[str] = []
+    before: dict[str, dict] = {}
+    try:
+        for k, p in enumerate(parts):
+            demo = DemoParser(write(p))
+            if not len(demo.parse_ticks(["team_num"], ticks=[p.first, p.last])):
+                return [], set(), {}, []
+            if not k:
+                weight.update(_weights(demo, props, [(p.first + p.last) // 2, (p.first + p.last) // 2 + 1], suspect))
+            ask = [x for x in props if x not in suspect]
+            now: dict[str, dict] = {}
+            for batch, df in _passes(lambda b: demo.parse_ticks(b + ["entity_id", "team_num"], ticks=[p.first, p.last]), [ask], [], suspect):
+                df = df[df["entity_id"].notna()].sort_values(["tick", "entity_id"], kind="stable")
+                tick = df["tick"].to_numpy()
+                entity = df["entity_id"].to_numpy(dtype=np.int64)
+                a, z = tick == p.first, tick == p.last
+                if before and before["entity"].tolist() != entity[a].tolist():
+                    same = None
+                else:
+                    same = True
+                for x in batch:
+                    col = df[x].to_numpy()
+                    if before and x in before:
+                        if same is None:
+                            was = dict(zip(before["entity"].tolist(), before[x]))
+                            old = np.array([was.get(e) for e in entity[a].tolist()] + [None], dtype=object)[:-1]
+                        else:
+                            old = before[x]
+                        new = col[a]
+                        if x not in odd and any(not _none(n) and not _alike(o, n) for o, n in zip(old, new)):
+                            odd.add(x)
+                    now[x] = col[z]
+                now["entity"] = entity[z]
+            if not now:
+                return [], set(), {}, []
+            before = now
+            del demo
+    except BaseException as e:  # noqa: BLE001 - the parser's own exceptions and panics
+        if isinstance(e, (KeyboardInterrupt, SystemExit)):
+            raise
+        return [], set(), {}, []
+    return parts, odd | set(suspect) | (_LEFT_OUT & set(props)), weight, suspect
+
+
+def _none(v) -> bool:
+    return v is None or isinstance(v, (float, np.floating)) and v != v
+
+
+def _alike(a, b) -> bool:
+    if isinstance(a, (list, np.ndarray)) or isinstance(b, (list, np.ndarray)):
+        return _json(a) == _json(b)
+    return a == b
 
 
 def _from(found: dict | None, start: int) -> dict | None:
@@ -582,17 +782,7 @@ def _from(found: dict | None, start: int) -> dict | None:
     early = found["tick"] < start
     if not early.any():
         return found
-    keep = found["keep"].copy()
-    keep[np.flatnonzero(keep)[early]] = False
-    if not keep.any():
-        return None
-    late = ~early
-    out = {"tick": found["tick"][late], "entity": found["entity"][late], "type": found["type"], "keep": keep}
-    for k in ("value", "vector", "decoded"):
-        if k in found:
-            v = found[k]
-            out[k] = v[late] if isinstance(v, np.ndarray) else [x for x, ok in zip(v, late) if ok]
-    return out
+    return _only(found, ~early)
 
 
 def write_props(match, path: Path) -> tuple[Counter, Counter, list[str]]:
