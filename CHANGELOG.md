@@ -3,9 +3,8 @@
 
 ## 1.15.0
 
-- **Matches convert much faster.** @PLAYERS@
-- **Long matches that ran out of memory convert now.** The converter needs less memory at a time, however long the
-  match is.
+- **Matches convert much faster.** A full match needs less than half of the computing time it needed before.
+- **Long matches that ran out of memory convert now.** A match of 47 rounds, a 1 GB demo, fits into 4 GB.
 - **A match that cannot be read says why.**
 
 ### Details
@@ -13,11 +12,17 @@
 - The properties (`<match>.props.parquet`) are read a minute at a time: the demo is cut at its full packets, where the
   game writes everything anew, and each piece is a small demo of its own (`heat3d_cs2/pieces.py`). Before, every parser
   call went through the whole file, 150 to 400 times on a long match.
-- The values are now exactly those of a demo read from its start to its end in one go. Until 1.14.0 the parser started
+- The values are now those of a demo read from its start to its end in one go. Until 1.14.0 the parser started
   anew at each full packet for most properties, and about 0.02 % of the rows were wrong: once a minute, the values of
   dead players' pawns were told empty and then told again, and properties that stand for a whole list (a player's
-  figures per round, reserve ammunition, what was bought) jumped to another entry of the list. @PROOF@
+  figures per round, reserve ammunition, what was bought) jumped to another entry of the list.
   Tables, match documents, view rows and the other sidecars are byte for byte the same.
+- Compared on five full matches (18 to 49 rounds, 7 to 25 million rows each) with a reading in one go: at least 99.96 %
+  of the rows are the same. The others are ids that are now exact where a float had rounded them, a grenade's reserve
+  ammunition and simulation time at the minute marks, and what is told about the bodies of people who left before the
+  match: those rows are not written any more.
+- A match is built in half the memory: the wide table exists once instead of up to four times, each text is held
+  once, and the parser's largest table (every grenade in every hand, every tick) is cut to the thrown ones at once.
 - A demo without full packets, or with one the parser does not read by itself, is read whole as before.
 - `HEAT3D_CS2_BUDGET_MB` is still what one parser call may hold; raising it no longer makes a long match much faster.
 - A failure whose exception cannot be handed from one process to another (the demo parser's own) was told as

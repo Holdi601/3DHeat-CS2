@@ -217,7 +217,7 @@ def trim() -> None:
 _LIBC = None
 
 
-def _shared(df: pd.DataFrame | None) -> pd.DataFrame | None:
+def shared(df: pd.DataFrame | None) -> pd.DataFrame | None:
     """
     The table with each text and list held once. The parser makes a new one for every row - a player's name half a
     million times in a long match - which takes more memory than all the numbers.
@@ -242,11 +242,11 @@ def read_part(path: str | Path, every: int = 8) -> RawPart:
     header = parser.parse_header()
     # The largest table comes first and is cut to the thrown ones at once, so that it is gone before the next is read.
     grenades = in_flight(_safe(parser.parse_grenades))
-    grenades = _shared(None if grenades is None else grenades.copy())
+    grenades = shared(None if grenades is None else grenades.copy())
     trim()
     available = sorted(set(parser.list_game_events()))
     fields = PLAYER_FIELDS + list(SAMPLE_FIELDS) + PROFILE_FIELDS + RULES_FIELDS + STATE_FIELDS
-    samples = _shared(parser.parse_ticks(fields, ticks=list(range(0, LAST_TICK, every))))
+    samples = shared(parser.parse_ticks(fields, ticks=list(range(0, LAST_TICK, every))))
     trim()
     events: dict[str, pd.DataFrame] = {}
     # Every event in one pass over the file.

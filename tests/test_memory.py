@@ -234,7 +234,7 @@ def test_a_table_is_made_once_and_holds_each_text_once():
     """A long match: half a million rows of 170 columns, copied four times over, went past 4 GB."""
     import numpy as np
 
-    from heat3d_cs2.demo import _shared
+    from heat3d_cs2.demo import shared
     from heat3d_cs2.events import in_flight
     from heat3d_cs2.match import NUMERIC, ROW_COLUMNS, _frame
 
@@ -245,12 +245,12 @@ def test_a_table_is_made_once_and_holds_each_text_once():
     assert list(empty.columns) == ROW_COLUMNS and not len(empty)
     assert all((empty[c].dtype == float) == (c in NUMERIC) for c in ROW_COLUMNS)
 
-    said = _shared(pd.DataFrame({"name": ["".join(["pl", "ayer"]) for _ in range(3)] + [None],
+    said = shared(pd.DataFrame({"name": ["".join(["pl", "ayer"]) for _ in range(3)] + [None],
                                  "punch": [[0.0, 1.0], [0.0, 1.0], [-0.0, 1.0], [0, 1]], "n": range(4)}))
     assert said["name"].tolist() == ["player"] * 3 + [None] and said["name"][0] is said["name"][2]
     assert said["punch"][0] is said["punch"][1]
     assert [str(v) for v in said["punch"]] == ["[0.0, 1.0]", "[0.0, 1.0]", "[-0.0, 1.0]", "[0, 1]"]
-    assert _shared(None) is None
+    assert shared(None) is None
 
     held = pd.DataFrame({"grenade_type": ["CSmokeGrenade", "CSmokeGrenadeProjectile"], "x": [float("nan"), 1.0]})
     assert in_flight(held)["grenade_type"].tolist() == ["CSmokeGrenadeProjectile"] and in_flight(None) is None

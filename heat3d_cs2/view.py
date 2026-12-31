@@ -104,6 +104,9 @@ SMOKE_CHORD = 80.0
 SMOKE_BLOOM, SMOKE_FADE = 1.0, 1.5
 #: An HE grenade this close to a smoke clears it for this long.
 HE_CLEARS, HE_CLEAR_FOR = 220.0, 1.5
+#: Pairs looked at together: each has five lines, and each line in a solid cube is tested against its triangles, so
+#: 400,000 took 3 GB on a map with fine detail.
+LINES = 50_000
 #: Seconds of a round kept after it was decided.
 AFTER = 4.0
 #: The most players a mask holds.
@@ -405,8 +408,8 @@ def sight_masks(ticks: np.ndarray, slot: np.ndarray, team: np.ndarray, pos: np.n
         o, g, w = np.concatenate(o_all), np.concatenate(g_all), np.concatenate(w_all)
         res = np.zeros(len(o), dtype=bool)
         wall = np.zeros(len(o), dtype=bool)
-        for c in range(0, len(o), 400_000):
-            s = slice(c, c + 400_000)
+        for c in range(0, len(o), LINES):
+            s = slice(c, c + LINES)
             wall[s], res[s] = clear_lines(occ, eye_of(pos[o[s]], duck[o[s]]), pos[g[s]], duck[g[s]], times[o[s]],
                                           smokes, clears)
         so, sg = slot[o].astype(np.int64), slot[g].astype(np.int64)
@@ -478,6 +481,7 @@ def _read_ticks(path: str, steamids: set[str] | None = None, last_tick: int | No
     """
     from demoparser2 import DemoParser
 
+    from .demo import shared
     from .keep import _passes
 
     parser = DemoParser(str(path))
@@ -502,7 +506,7 @@ def _read_ticks(path: str, steamids: set[str] | None = None, last_tick: int | No
         del parts
         if not NEEDED.issubset(df.columns):
             continue  # without who, where and alive this window has no view rows
-        frames.append(df[(df["alive"] == True) & df["team"].isin([2, 3])])  # noqa: E712
+        frames.append(shared(df[(df["alive"] == True) & df["team"].isin([2, 3])].copy()))  # noqa: E712
     if not frames:
         return pd.DataFrame(columns=["tick", "steamid"])
     return pd.concat(frames, ignore_index=True)
@@ -565,6 +569,7 @@ def view_frame(match, ticks: dict[int, pd.DataFrame] | None = None) -> pd.DataFr
     if not frames:
         return pd.DataFrame(columns=SCHEMA.names)
     df = pd.concat(frames, ignore_index=True)
+    frames.clear()
     df = df.sort_values(["time", "steamid"], kind="stable").drop_duplicates(["part", "tick", "steamid"])
     df["slot"] = df["steamid"].map(slots).astype(np.int8)
     p = np.array([_punch(v) for v in df["punch"].to_numpy()], dtype=np.float64).reshape(-1, 2)

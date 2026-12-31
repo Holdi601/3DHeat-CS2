@@ -155,7 +155,9 @@ call. What a full packet tells differently from the frames before it (a
 player's figures per round, a weapon's reserve ammunition) is read from the
 whole demo in one go, so the values are those of a demo read from its start
 to its end. A demo without full packets is read whole, as before 1.15.0,
-@NUMBERS@
+and takes two to three times as long.
+A 1 GB demo of 47 rounds takes about 20 minutes on one and a half cores and
+stays below 4 GB.
 `HEAT3D_CS2_BUDGET_MB` (default 600) is what one parser call may hold.
 
 ## `view` - only the view sidecar
