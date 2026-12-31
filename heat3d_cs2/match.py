@@ -651,12 +651,10 @@ def _assign_phases(times: np.ndarray, rounds: list[Round]) -> tuple[np.ndarray, 
 
 
 def _frame(columns: dict) -> pd.DataFrame:
-    df = pd.DataFrame(columns)
-    # The columns this kind of row does not have, all at once (one by one fragments the frame).
-    missing = {c: np.nan if c in NUMERIC else "" for c in ROW_COLUMNS if c not in df}
-    if missing:
-        df = pd.concat([df, pd.DataFrame(missing, index=df.index)], axis=1)
-    return df[ROW_COLUMNS]
+    # The columns this kind of row does not have come in the same go: a long match's table exists once, not three times.
+    if not columns:
+        return pd.DataFrame({c: pd.Series(dtype=float if c in NUMERIC else object) for c in ROW_COLUMNS})
+    return pd.DataFrame({c: columns[c] if c in columns else np.nan if c in NUMERIC else "" for c in ROW_COLUMNS})
 
 
 NUMERIC = {
@@ -820,6 +818,7 @@ def build_match(raws: list[RawPart], name: str, levels: str | Path | None = None
                 }
             )
         )
+        del s, live
         ev = part.raw.events
 
         def live_ev(df: pd.DataFrame, part: _Part = part) -> pd.DataFrame:
@@ -1011,6 +1010,8 @@ def build_match(raws: list[RawPart], name: str, levels: str | Path | None = None
             )
     filled = [f for f in frames if len(f)]
     rows = pd.concat(filled, ignore_index=True) if filled else _frame({})
+    frames.clear()
+    del filled
     # Each bullet's aim and its own line against its target (aiming.py): a `salvo` row a shot, and each `shot` row's
     # place in the weapon's spread.
     salvos, marks, aim_check = aiming.salvo_rows(rows, level)
@@ -1070,8 +1071,8 @@ def _round_ends(rows: pd.DataFrame, rounds: list[Round]) -> pd.DataFrame:
     a win shortens it by one). Plants and defuses get their own 300.
     """
     events = rows["event"].to_numpy()
-    pos = rows[events == "position"]
-    deaths = rows[events == "death"]
+    pos = rows.loc[events == "position", ["time", "player", "steamid", "side", "x", "y", "z", "place", "money"]]
+    deaths = rows.loc[events == "death", ["time", "steamid"]]
     rows.loc[np.isin(events, ["plant", "defuse"]), "earn_round_cs2"] = OBJECTIVE_REWARD
     out = []
     streak = {"T": 1, "CT": 1}
@@ -1142,7 +1143,6 @@ def _states(rows: pd.DataFrame) -> pd.DataFrame:
     hit them. Events also get the inventory, the agent, money and equipment
     value where they have none of their own.
     """
-    rows = rows.reset_index(drop=True)
     n = len(rows)
     sid = rows["steamid"].fillna("").astype(str).to_numpy()
     t = rows["time"].to_numpy(dtype=float)
@@ -1233,7 +1233,7 @@ def _label(rows: pd.DataFrame, rounds: list[Round], name: str, map_name: str, wi
     """
     which, phase = _assign_phases(rows["time"].to_numpy(dtype=float), rounds)
     keep = which >= 0
-    rows = rows[keep].copy()
+    rows = rows.take(np.flatnonzero(keep))
     which, phase = which[keep], phase[keep]
     numbers = np.array([r.number for r in rounds])
     starts = np.array([r.start for r in rounds])
@@ -1251,7 +1251,7 @@ def _label(rows: pd.DataFrame, rounds: list[Round], name: str, map_name: str, wi
     teams = rows["team"].fillna("").astype(str).to_numpy()
     rows["matchWon"] = np.where((teams == "") | (winner == ""), np.nan, (teams == winner).astype(float))
     rows["buy"] = [rounds[k].buy.get(s, "") for k, s in zip(which, sides)]
-    return rows.sort_values(["time", "event"], kind="stable").reset_index(drop=True)
+    return rows.sort_values(["time", "event"], kind="stable", ignore_index=True)
 
 
 # ---------------------------------------------------------------- kills

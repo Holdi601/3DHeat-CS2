@@ -28,7 +28,7 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from . import heat3d_check, mapside
+from . import demo, heat3d_check, mapside
 from .match import NUMERIC, ROW_COLUMNS, Match
 from .stats import summary
 
@@ -163,8 +163,12 @@ def write(match: Match, folder: str | Path, bulk: bool = True, levels: str | Pat
     folder.mkdir(parents=True, exist_ok=True)
     data = folder / f"{match.name}.parquet"
     doc = folder / f"{match.name}.match.json"
+    demo.trim()
     t = table(match)
     document = summary(match)
+    for raw, *_ in match.sources:
+        # The sidecars need only where the samples end, and the memory: they read the demo again.
+        raw.samples, raw.grenades = raw.samples[["tick"]].copy(), None
     document["selfCheck"] = {"completeness": write_sidecars(match, folder, bulk=bulk, levels=levels),
                              "mapSide": side_check(match.rows, t.column(mapside.SIDE).to_numpy()),
                              "aim": match.aim}

@@ -157,8 +157,8 @@ class _Tracks:
 
     def __init__(self, rows: pd.DataFrame) -> None:
         self.by: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
-        p = rows[rows["event"] == "position"].sort_values("time", kind="stable")
-        cols = ["time", "x", "y", "z", "dirX", "dirY"] + (["duck"] if "duck" in p else [])
+        cols = ["time", "x", "y", "z", "dirX", "dirY"] + (["duck"] if "duck" in rows else [])
+        p = rows.loc[rows["event"] == "position", cols + ["player", "side"]].sort_values("time", kind="stable")
         for pid, g in p.groupby(p["player"].astype(str), sort=False):
             a = g[cols].to_numpy(dtype=float)
             if a.shape[1] == 6:

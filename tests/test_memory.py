@@ -228,3 +228,37 @@ def test_more_memory_per_job_reads_the_grenades_in_fewer_calls():
     assert run(base) == ["600", "237"]  # a 4 GB container: one number property a call on a long 2026 pro demo
     big, n = run(dict(base, HEAT3D_CS2_BUDGET_MB="3000"))
     assert big == "3000" and int(n) <= 10
+
+
+def test_a_table_is_made_once_and_holds_each_text_once():
+    """A long match: half a million rows of 170 columns, copied four times over, went past 4 GB."""
+    import numpy as np
+
+    from heat3d_cs2.demo import _shared
+    from heat3d_cs2.events import in_flight
+    from heat3d_cs2.match import NUMERIC, ROW_COLUMNS, _frame
+
+    row = _frame({"time": np.array([1.0, 2.0]), "event": "position", "player": ["a", "b"]})
+    assert list(row.columns) == ROW_COLUMNS and row["event"].tolist() == ["position"] * 2
+    assert row["side"].tolist() == ["", ""] and row["x"].isna().all() and row["x"].dtype == float
+    empty = _frame({})
+    assert list(empty.columns) == ROW_COLUMNS and not len(empty)
+    assert all((empty[c].dtype == float) == (c in NUMERIC) for c in ROW_COLUMNS)
+
+    said = _shared(pd.DataFrame({"name": ["".join(["pl", "ayer"]) for _ in range(3)] + [None],
+                                 "punch": [[0.0, 1.0], [0.0, 1.0], [-0.0, 1.0], [0, 1]], "n": range(4)}))
+    assert said["name"].tolist() == ["player"] * 3 + [None] and said["name"][0] is said["name"][2]
+    assert said["punch"][0] is said["punch"][1]
+    assert [str(v) for v in said["punch"]] == ["[0.0, 1.0]", "[0.0, 1.0]", "[-0.0, 1.0]", "[0, 1]"]
+    assert _shared(None) is None
+
+    held = pd.DataFrame({"grenade_type": ["CSmokeGrenade", "CSmokeGrenadeProjectile"], "x": [float("nan"), 1.0]})
+    assert in_flight(held)["grenade_type"].tolist() == ["CSmokeGrenadeProjectile"] and in_flight(None) is None
+
+
+def test_an_exact_number_and_its_rounded_self_are_no_change():
+    from heat3d_cs2.keep import _same
+
+    assert _same(("value", 13735004462736315425.0), ("decoded", '"13735004462736315425"'))
+    assert _same(("decoded", "1"), ("value", 1.0)) and not _same(("decoded", "2"), ("value", 1.0))
+    assert not _same(("decoded", '"glove"'), ("value", 1.0)) and not _same(("vector", (1.0,)), ("value", 1.0))

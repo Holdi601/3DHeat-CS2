@@ -18,6 +18,7 @@ Nothing here interprets the match; that is `match.py`.
 
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -172,7 +173,7 @@ class RawPart:
     #: Event name -> its rows, players' fields prefixed `user_`, `attacker_`,
     #: `assister_` as the parser names them.
     events: dict[str, pd.DataFrame] = field(default_factory=dict)
-    #: Every grenade in flight, every tick: type, entity, thrower, x, y, z.
+    #: Every thrown grenade in flight, every tick: type, entity, thrower, x, y, z.
     grenades: pd.DataFrame | None = None
     #: The demo's header, its players (coaches and casters too), skins and item drops where it has them.
     header: dict = field(default_factory=dict)
@@ -194,15 +195,59 @@ def _safe(read):
         return None
 
 
+def trim() -> None:
+    """Freed memory back to the system: glibc keeps it otherwise, and a container's limit counts it."""
+    global _LIBC
+    if _LIBC is None:
+        _LIBC = False
+        if sys.platform.startswith("linux"):
+            try:
+                import ctypes
+
+                _LIBC = ctypes.CDLL("libc.so.6")
+            except OSError:
+                pass
+    if _LIBC:
+        try:
+            _LIBC.malloc_trim(0)
+        except AttributeError:  # not glibc
+            _LIBC = False
+
+
+_LIBC = None
+
+
+def _shared(df: pd.DataFrame | None) -> pd.DataFrame | None:
+    """
+    The table with each text and list held once. The parser makes a new one for every row - a player's name half a
+    million times in a long match - which takes more memory than all the numbers.
+    """
+    if df is None:
+        return None
+    for column in df.columns[df.dtypes == object]:
+        seen: dict = {}
+        df[column] = pd.Series(
+            [seen.setdefault(str(v) if isinstance(v, list) else v, v) for v in df[column]], index=df.index, dtype=object
+        )
+    return df
+
+
 def read_part(path: str | Path, every: int = 8) -> RawPart:
     """Read one demo file: players every `every` ticks, every event, every grenade's flight."""
     from demoparser2 import DemoParser
 
+    from .events import in_flight
+
     parser = DemoParser(str(path))
     header = parser.parse_header()
+    # The largest table comes first and is cut to the thrown ones at once, so that it is gone before the next is read.
+    grenades = in_flight(_safe(parser.parse_grenades))
+    grenades = _shared(None if grenades is None else grenades.copy())
+    trim()
     available = sorted(set(parser.list_game_events()))
     fields = PLAYER_FIELDS + list(SAMPLE_FIELDS) + PROFILE_FIELDS + RULES_FIELDS + STATE_FIELDS
-    samples = parser.parse_ticks(fields, ticks=list(range(0, LAST_TICK, every)))
+    samples = _shared(parser.parse_ticks(fields, ticks=list(range(0, LAST_TICK, every))))
+    trim()
     events: dict[str, pd.DataFrame] = {}
     # Every event in one pass over the file.
     for name, df in parser.parse_events(available, player=EVENT_PLAYER, other=["total_rounds_played", "is_warmup_period"]):
@@ -212,7 +257,7 @@ def read_part(path: str | Path, every: int = 8) -> RawPart:
         header.get("map_name", ""),
         samples,
         events,
-        grenades=_safe(parser.parse_grenades),
+        grenades=grenades,
         header=dict(header),
         player_info=_safe(parser.parse_player_info),
         skins=_safe(parser.parse_skins),

@@ -96,7 +96,9 @@ def sample_columns(live: pd.DataFrame) -> dict[str, object]:
         elif column == "agent":
             out[column] = [agents.agent_of(v) for v in col]
         elif column in TEXT_SAMPLES:
-            out[column] = ["|".join(str(x) for x in v) if isinstance(v, (list, np.ndarray)) else "" for v in col]
+            texts: dict[str, str] = {}  # one text for the many rows that say the same
+            lists = ("|".join(str(x) for x in v) if isinstance(v, (list, np.ndarray)) else "" for v in col)
+            out[column] = [texts.setdefault(t, t) for t in lists]
         else:
             out[column] = pd.to_numeric(col, errors="coerce").astype(float).to_numpy()
     return out
@@ -140,6 +142,13 @@ def other_events(events: dict[str, pd.DataFrame]) -> tuple[dict[str, pd.DataFram
     return about, rest
 
 
+def in_flight(grenades: pd.DataFrame | None) -> pd.DataFrame | None:
+    """The rows of grenades that were thrown: most of what the parser gives are held ones, told anew every tick."""
+    if grenades is None or not len(grenades):
+        return grenades
+    return grenades[grenades["grenade_type"].isin(PROJECTILES) & grenades["x"].notna()]
+
+
 def flights(grenades: pd.DataFrame | None, every: int) -> pd.DataFrame:
     """
     Every grenade in flight, as the parser has it each tick, kept at the
@@ -148,7 +157,7 @@ def flights(grenades: pd.DataFrame | None, every: int) -> pd.DataFrame:
     """
     if grenades is None or not len(grenades):
         return pd.DataFrame()
-    g = grenades[grenades["grenade_type"].isin(PROJECTILES) & grenades["x"].notna()]
+    g = in_flight(grenades)
     if not len(g):
         return g
     g = g.sort_values(["grenade_entity_id", "tick"])

@@ -29,7 +29,6 @@ import math
 import os
 import re
 import struct
-import sys
 from collections import Counter
 from pathlib import Path
 
@@ -41,6 +40,7 @@ import pyarrow.parquet as pq
 
 from . import pieces, stream
 from .demo import EVENT_PLAYER, TICKRATE
+from .demo import trim as _trim
 from .events import plain
 
 RULE = "https://github.com/Holdi601/3DHeat/blob/main/docs/converters.md"
@@ -363,28 +363,6 @@ def _batches(props: list[str], weight: dict[str, int], rows: int, base: int = 0)
     return out + ([batch] if batch else [])
 
 
-def _trim() -> None:
-    """Freed memory back to the system: glibc keeps it otherwise, and a container's limit counts it."""
-    global _LIBC
-    if _LIBC is None:
-        _LIBC = False
-        if sys.platform.startswith("linux"):
-            try:
-                import ctypes
-
-                _LIBC = ctypes.CDLL("libc.so.6")
-            except OSError:
-                pass
-    if _LIBC:
-        try:
-            _LIBC.malloc_trim(0)
-        except AttributeError:  # not glibc
-            _LIBC = False
-
-
-_LIBC = None
-
-
 def _passes(read, batches: list[list[str]], unread: list[str], panicked: list[str] | None = None):
     """
     `read(batch)` for each batch: the batch and the properties the parser
@@ -497,7 +475,13 @@ class _Running:
 def _same(a: tuple, b: tuple) -> bool:
     if a == b:
         return True
-    return a[0] == b[0] == "value" and a[1] != a[1] and b[1] != b[1]
+    if a[0] == b[0] == "value":
+        return a[1] != a[1] and b[1] != b[1]
+    if {a[0], b[0]} == {"value", "decoded"}:
+        # A whole number past what a float holds: exact in one minute, a float where the parser had gaps in the next.
+        value, text = (a[1], b[1]) if a[0] == "value" else (b[1], a[1])
+        return isinstance(text, str) and text.strip('"').lstrip("-").isdigit() and float(text.strip('"')) == value
+    return False
 
 
 def _only(found: dict, stay: np.ndarray) -> dict | None:
