@@ -255,7 +255,7 @@ SPEC = Spec(
         Task(
             "demos", "Convert demos",
             [Input("src", "Folder with .dem demos", "folder", default=_replays),
-             Input("out", "Where the matches go", "folder", default=lambda levels: str(paths.data_dir() / "matches" / "cs2"))],
+             Input("out", "Where the matches go", "folder", default=lambda levels: str(paths.converted_dir("cs2")))],
             lambda v, levels: ["heat3d_cs2", "demos", v["src"], "-o", v["out"]],
             help="each match becomes one .3dheat file the viewer opens",
         ),
