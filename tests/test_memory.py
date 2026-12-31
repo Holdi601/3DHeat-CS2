@@ -18,6 +18,7 @@ import pandas as pd
 import pytest
 
 from heat3d_cs2 import cli, keep, view
+from heat3d_cs2.demo import NEW_AIM_PUNCH
 
 # Names as 2026 demos list them (types by the game's own prefixes).
 GRENADE = [
@@ -162,7 +163,7 @@ def test_view_reads_its_ticks_in_windows_and_keeps_a_window_the_parser_panics_on
         def parse_ticks(self, props, ticks=None):
             if ticks is not None and len(ticks) and ticks[0] == view.TICK_WINDOW and "aim_punch_angle" in props:
                 raise Panic("index out of bounds")  # the second window: aim punch cannot be read there
-            df = Parser.parse_ticks(self, [p for p in props if p not in ("is_alive", "team_num")], ticks)
+            df = Parser.parse_ticks(self, [p for p in props if p not in ("is_alive", "team_num", NEW_AIM_PUNCH)], ticks)
             if "is_alive" in props:
                 df["is_alive"] = True
             if "team_num" in props:

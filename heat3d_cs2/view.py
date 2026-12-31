@@ -58,7 +58,7 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from .demo import TICKRATE
+from .demo import NEW_AIM_PUNCH, TICKRATE, one_punch
 
 #: What is read of every player at every tick, demoparser2's name -> the sidecar's column.
 FIELDS = {
@@ -491,12 +491,12 @@ def _read_ticks(path: str, steamids: set[str] | None = None, last_tick: int | No
     for start in range(0, last_tick + 1, TICK_WINDOW):
         ticks = list(range(start, min(start + TICK_WINDOW, last_tick + 1)))
         parts = []
-        for batch, df in _passes(lambda b, ticks=ticks: parser.parse_ticks(b, ticks=ticks), [list(FIELDS)], []):
+        for batch, df in _passes(lambda b, ticks=ticks: parser.parse_ticks(b, ticks=ticks), [[*FIELDS, NEW_AIM_PUNCH]], []):
             df = df.rename(columns=FIELDS)
             df["steamid"] = df["steamid"].astype(str)
             if steamids is not None:
                 df = df[df["steamid"].isin(steamids)]
-            parts.append(df[["tick", "steamid"] + [FIELDS[c] for c in batch]].drop_duplicates(["tick", "steamid"]))
+            parts.append(df[["tick", "steamid"] + [FIELDS.get(c, c) for c in batch]].drop_duplicates(["tick", "steamid"]))
             del df
         if not parts:
             continue
@@ -504,6 +504,7 @@ def _read_ticks(path: str, steamids: set[str] | None = None, last_tick: int | No
         for more in parts[1:]:
             df = df.merge(more, on=["tick", "steamid"], how="outer")
         del parts
+        df = one_punch(df, "punch")
         if not NEEDED.issubset(df.columns):
             continue  # without who, where and alive this window has no view rows
         frames.append(shared(df[(df["alive"] == True) & df["team"].isin([2, 3])].copy()))  # noqa: E712

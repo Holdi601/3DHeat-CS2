@@ -227,7 +227,7 @@ freeze time until four seconds after the round was decided. What the viewer's "S
 | `mouseX`, `mouseY` | int16 | the mouse movement (counts) the player's command carried |
 | `duck`, `vx`, `vy`, `vz` | float32 | crouch 0..1; velocity, units a second |
 | `flash` | float32 | the last flash's length, seconds |
-| `punchPitch`, `punchYaw` | float32 | the recoil's aim punch, degrees (bullets go where the view is plus twice this) |
+| `punchPitch`, `punchYaw` | float32 | the recoil's aim punch, degrees, as set by the last shot (bullets go where the view is plus twice this). The flinch from being hit is part of it only in demos from before the game's update of late 2026 |
 | `zoom`, `airborne` | int8 | scoped in; in the air |
 | `weapon` | string | the gun in hand |
 | `sees` | int32 | bitmask of the enemies (by `slot`) with a clear line of sight from the player's eye to any of five points on them (head, chest, chest a little to either side, knee), through the map's level and clear of smoke; whatever the player looked at. Empty without the map's level |

@@ -1,6 +1,8 @@
 """The view sidecar's line of sight: walls, smoke and the masks, on made-up geometry."""
 
 import numpy as np
+import pandas as pd
+import pytest
 
 from heat3d_cs2 import view
 
@@ -86,3 +88,45 @@ def test_masks_say_which_enemies_were_in_sight_tick_by_tick():
                                pos[(ticks == k) & (slots == 1)], np.zeros(1), np.zeros(1), np.zeros((0, 6)))[1][0]
               for k in range(17)]
     assert first == direct.index(True)
+
+
+@pytest.mark.parametrize("place", ["aim_punch_angle", "CCSPlayerPawn.CCSPlayer_AimPunchServices.m_predictableBaseAngle"])
+@pytest.mark.parametrize("panics", [False, True])
+def test_the_aim_punch_is_read_from_where_the_demo_has_it(monkeypatch, place, panics):
+    """The game's update of late 2026 moved it: `aim_punch_angle` is not in those demos, and the punch was empty."""
+    import demoparser2
+
+    from heat3d_cs2 import demo
+
+    calls = []
+
+    class Panic(BaseException):
+        """Stands in for pyo3_runtime.PanicException."""
+
+    class Parser:
+        def __init__(self, path):
+            pass
+
+        def parse_ticks(self, props, ticks=None):
+            calls.append(props)
+            if panics and "flash_duration" in props and len(props) > 1:
+                raise Panic("index out of bounds")  # the others are then read in smaller lots
+            n = len(ticks)
+            have = {"X": 1.0, "Y": 2.0, "Z": 3.0, "is_alive": True, "team_num": 2, "pitch": 4.0, "yaw": 5.0}
+            out = {"tick": list(ticks), "steamid": ["7656"] * n, **{c: [v] * n for c, v in have.items() if c in props}}
+            if place in props:
+                out[place] = [[-1.5, 0.25, 0.0]] * n
+            return pd.DataFrame(out)
+
+    monkeypatch.setattr(demoparser2, "DemoParser", Parser)
+    df = view._read_ticks("x.dem", {"7656"}, 99)
+    assert len(df) == 100 and all(list(v[:2]) == [-1.5, 0.25] for v in df["punch"])
+    assert demo.NEW_AIM_PUNCH not in df
+    if not panics:
+        assert len(calls) == 1  # together with the others: no pass of its own
+
+    # The table's samples.
+    s = demo.one_punch(pd.DataFrame({"tick": [1], place: [[-1.5, 0.25, 0.0]]}))
+    assert list(s.columns) == ["tick", "aim_punch_angle"]
+    both = pd.DataFrame({"aim_punch_angle": [[1.0, 2.0, 0.0]], demo.NEW_AIM_PUNCH: [[3.0, 4.0, 0.0]]})
+    assert demo.one_punch(both)["aim_punch_angle"][0] == [1.0, 2.0, 0.0] and len(demo.one_punch(both).columns) == 1

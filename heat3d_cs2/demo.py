@@ -91,6 +91,11 @@ SAMPLE_FIELDS = {
     "CCSPlayerController.m_nPawnCharacterDefIndex": "agentItem",
 }
 
+#: Where the game keeps the aim punch since its update of late 2026: the parser's `aim_punch_angle` is not in those demos.
+#: The same angle, set at each shot; the flinch from being hit, once part of it, is a value of its own there.
+AIM_PUNCH = "aim_punch_angle"
+NEW_AIM_PUNCH = "CCSPlayerPawn.CCSPlayer_AimPunchServices.m_predictableBaseAngle"
+
 #: What stays the same for a player through a match: read with the samples, kept once per player.
 PROFILE_FIELDS = ["crosshair_code", "music_kit_id", "rank", "comp_wins", "player_color", "is_connected"]
 
@@ -232,6 +237,13 @@ def shared(df: pd.DataFrame | None) -> pd.DataFrame | None:
     return df
 
 
+def one_punch(df: pd.DataFrame, name: str = AIM_PUNCH) -> pd.DataFrame:
+    """The table with its aim punch in one column (`name`), whichever place the demo has it in."""
+    if NEW_AIM_PUNCH not in df:
+        return df
+    return df.drop(columns=NEW_AIM_PUNCH) if name in df else df.rename(columns={NEW_AIM_PUNCH: name})
+
+
 def read_part(path: str | Path, every: int = 8) -> RawPart:
     """Read one demo file: players every `every` ticks, every event, every grenade's flight."""
     from demoparser2 import DemoParser
@@ -245,8 +257,8 @@ def read_part(path: str | Path, every: int = 8) -> RawPart:
     grenades = shared(None if grenades is None else grenades.copy())
     trim()
     available = sorted(set(parser.list_game_events()))
-    fields = PLAYER_FIELDS + list(SAMPLE_FIELDS) + PROFILE_FIELDS + RULES_FIELDS + STATE_FIELDS
-    samples = shared(parser.parse_ticks(fields, ticks=list(range(0, LAST_TICK, every))))
+    fields = PLAYER_FIELDS + list(SAMPLE_FIELDS) + [NEW_AIM_PUNCH] + PROFILE_FIELDS + RULES_FIELDS + STATE_FIELDS
+    samples = shared(one_punch(parser.parse_ticks(fields, ticks=list(range(0, LAST_TICK, every)))))
     trim()
     events: dict[str, pd.DataFrame] = {}
     # Every event in one pass over the file.

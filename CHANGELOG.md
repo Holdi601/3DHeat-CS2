@@ -6,6 +6,8 @@
 - **Matches convert much faster.** A full match needs less than half of the computing time it needed before.
 - **Long matches that ran out of memory convert now.** A match of 47 rounds, a 1 GB demo, fits into 4 GB.
 - **A match that cannot be read says why.**
+- **Recoil and mouse movement are right again in matches from the last weeks.** The game stores both in a new way since
+  an update in late 2026. Convert those matches again to get them; older matches stay as they are.
 
 ### Details
 
@@ -16,7 +18,15 @@
   anew at each full packet for most properties, and about 0.02 % of the rows were wrong: once a minute, the values of
   dead players' pawns were told empty and then told again, and properties that stand for a whole list (a player's
   figures per round, reserve ammunition, what was bought) jumped to another entry of the list.
-  Tables, match documents, view rows and the other sidecars are byte for byte the same.
+  Tables, match documents, view rows and the other sidecars are byte for byte the same, but for demos recorded since
+  the game's update of late 2026 (next two points).
+- The aim punch (`punchPitch`, `punchYaw` in the table and the view rows) is read from its new place
+  (`CCSPlayer_AimPunchServices.m_predictableBaseAngle`) where a demo no longer has the old one; it was empty there. The
+  same spray has the same angles in both. The flinch from being hit, once part of it, is a property of its own there
+  (`m_unpredictableBaseAngle`, in the properties).
+- demoparser2 0.42.2 is needed: the newest demos store a player's command as the difference to the one before, and
+  0.42.0 took a missing value for the last one it had seen. `cmdOff`, `mouseX` and `mouseY` of the view rows and the
+  `usercmd_*` properties were wrong in 12 to 21 % of the rows read.
 - Compared on five full matches (17 to 49 rounds, 7 to 29 million rows each) with a reading in one go: at least 99.96 %
   of the rows are the same. The others are ids that are now exact where a float had rounded them, a grenade's reserve
   ammunition and simulation time at the minute marks, and what is told about the bodies of people who left before the

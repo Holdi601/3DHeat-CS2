@@ -51,7 +51,7 @@ It works when `python -m heat3d_cs2 --help` prints `usage: heat3d_cs2 ...`.
 
 | Package | Minimum | Used for | Licence |
 |---|---|---|---|
-| `demoparser2` | 0.42 | reading `.dem` files (players per tick, game events) | MIT |
+| `demoparser2` | 0.42.2 | reading `.dem` files (players per tick, game events) | MIT |
 | `pyarrow` | 15 | writing the Parquet table | Apache-2.0 |
 | `pandas` | 2.0 | the tables in between | BSD-3-Clause |
 | `numpy` | 1.24 | arithmetic on them | BSD-3-Clause |
