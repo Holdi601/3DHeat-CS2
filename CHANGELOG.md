@@ -17,7 +17,7 @@
   dead players' pawns were told empty and then told again, and properties that stand for a whole list (a player's
   figures per round, reserve ammunition, what was bought) jumped to another entry of the list.
   Tables, match documents, view rows and the other sidecars are byte for byte the same.
-- Compared on five full matches (18 to 49 rounds, 7 to 25 million rows each) with a reading in one go: at least 99.96 %
+- Compared on five full matches (17 to 49 rounds, 7 to 29 million rows each) with a reading in one go: at least 99.96 %
   of the rows are the same. The others are ids that are now exact where a float had rounded them, a grenade's reserve
   ammunition and simulation time at the minute marks, and what is told about the bodies of people who left before the
   match: those rows are not written any more.
