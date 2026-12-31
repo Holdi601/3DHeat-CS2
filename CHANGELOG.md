@@ -27,6 +27,8 @@
 - Near misses: a `nearmiss` row for each enemy a bullet's own line passed by up to 2 m without hurting them: where
   they stood, how far it passed and on which side in their own frame (`missRight`, `missUp`, `missFwd`), beside /
   over / under / stopped by cover, target or bystander, the shooter and gun, and bursts (docs/aim.md#near-misses).
+- A shot's target and its near misses go by the sides of the round played, before and after half-time and in
+  overtime.
 - An extract that writes an empty or broken .glb (or any other empty file) is no longer recorded as
   installed: the map fails with "<file>: empty or broken glTF, not installed", and the status shows such a
   file already in the levels folder as `changed`, so the program offers to extract it again.

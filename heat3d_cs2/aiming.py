@@ -60,9 +60,9 @@ NEAR_SAMPLE = 0.3
 REWIND = 0.06
 #: A shot's hit chance from the share of its spread that meets the body, p: p (1 - CEILING p). Even a bullet whose
 #: line meets the body misses now and then (another player, a door, the body's shape against these capsules).
-#: Fitted on 165 local demos with walls checked (132,600 shots with a target): fitted on one half, it predicted the
-#: other's hits within 6 % (17,151 against 16,165; 15,876 against 15,271), Brier skill 0.45.
-CEILING = 0.156
+#: Fitted on 42 local demos with walls checked (71,094 shots with a target, sides by round): fitted on one half, it
+#: predicted the other's hits within 6 % (10,282 against 9,893; 8,985 against 8,539), Brier skill 0.45.
+CEILING = 0.146
 #: Surfaces that break or open, so never cover: a shot through them tells nothing about the wall behind.
 BREAKS = frozenset({"glass", "glass_breakable", "glassbottle", "metalvent", "metal_vent", "vent"})
 #: Near misses (the 3DHeat near-miss rows): a bullet whose line passed an enemy's body by up to FAR_MISS metres
@@ -153,22 +153,17 @@ def spread_draws(inaccuracy: float, spread: float) -> tuple[np.ndarray, np.ndarr
 
 
 class _Tracks:
-    """Each player's position rows, for a place, facing and crouch between samples."""
+    """Each player's position rows, for a place, facing, crouch and side between samples (the sides swap at half-time)."""
 
     def __init__(self, rows: pd.DataFrame) -> None:
-        self.by: dict[str, tuple[np.ndarray, np.ndarray, str]] = {}
-        p = rows[rows["event"] == "position"]
+        self.by: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
+        p = rows[rows["event"] == "position"].sort_values("time", kind="stable")
         cols = ["time", "x", "y", "z", "dirX", "dirY"] + (["duck"] if "duck" in p else [])
-        for (pid, side), g in p.groupby([p["player"].astype(str), p["side"].astype(str)], sort=False):
-            g = g.sort_values("time")
+        for pid, g in p.groupby(p["player"].astype(str), sort=False):
             a = g[cols].to_numpy(dtype=float)
             if a.shape[1] == 6:
                 a = np.column_stack([a, np.zeros(len(a))])
-            old = self.by.get(pid)
-            self.by[pid] = (np.concatenate([old[0], a]) if old else a, None, side)
-        for pid, (a, _, side) in list(self.by.items()):
-            a = a[np.argsort(a[:, 0], kind="stable")]
-            self.by[pid] = (a, a[:, 0], side)
+            self.by[pid] = (a, a[:, 0], g["side"].fillna("").astype(str).to_numpy(dtype=object))
 
     def at(self, pid: str, t: float) -> np.ndarray | None:
         """(x, y, z, yaw degrees, duck, vx, vy) at `t`, or None away from its samples."""
@@ -192,9 +187,10 @@ class _Tracks:
         duck = r0[6] + (r1[6] - r0[6]) * f
         return np.array([x, y, z, yaw, duck, (r1[1] - r0[1]) / dt, (r1[2] - r0[2]) / dt])
 
-    def side(self, pid: str) -> str:
+    def side(self, pid: str, t: float) -> str:
+        """The side a player is on at `t`: their last sample's by then, else their first's."""
         got = self.by.get(pid)
-        return got[2] if got else ""
+        return got[2][max(int(np.searchsorted(got[1], t, side="right")) - 1, 0)] if got else ""
 
 
 def line_near(o: np.ndarray, d: np.ndarray, caps: list[tuple[np.ndarray, np.ndarray, float]]) -> tuple[float, float]:
@@ -290,7 +286,7 @@ def near_rows(out: list[dict], tracks: "_Tracks", level: "wallbang.Level | None"
     on the way there (its end then where the first wall began).
     """
     for pid in tracks.by:
-        if pid == shooter or pid in hurt or tracks.side(pid) in ("", side):
+        if pid == shooter or pid in hurt or tracks.side(pid, t) in ("", side):
             continue
         at = tracks.at(pid, t - REWIND)
         if at is None:
@@ -323,7 +319,7 @@ def near_rows(out: list[dict], tracks: "_Tracks", level: "wallbang.Level | None"
             bursts[key] = b
         b[0] = t
         out.append({"time": t, "event": "nearmiss", "player": pid, "steamid": sid_of.get(pid, ""),
-                    "side": tracks.side(pid), "x": at[0], "y": at[1], "z": at[2], "other": shooter,
+                    "side": tracks.side(pid, t), "x": at[0], "y": at[1], "z": at[2], "other": shooter,
                     "fromX": o[0], "fromY": o[1], "fromZ": o[2], "weapon": weapon, "missKind": kind,
                     "missRole": "target" if pid == target else "bystander", "missDistance": round(gap_m, 3),
                     "missRight": local[2] * METRES, "missUp": (local[1] - chest) * METRES, "missFwd": local[0] * METRES,
@@ -398,7 +394,7 @@ def salvo_rows(rows: pd.DataFrame, level: "wallbang.Level | None" = None) -> tup
         # Candidates: enemies alive now, by how far the aim passed their body (as an angle).
         found: list[tuple[float, str, np.ndarray, float]] = []
         for pid in tracks.by:
-            if pid == shooter or tracks.side(pid) in ("", side):
+            if pid == shooter or tracks.side(pid, t) in ("", side):
                 continue
             at = tracks.at(pid, t - REWIND)
             if at is None and pid in hurt:

@@ -141,3 +141,19 @@ def test_glass_is_never_cover():
     lv.names = ["glass"]
     s = _salvo(aiming.salvo_rows(_rows(yaw=-3.0), lv)[0])
     assert s["cover"] == 0
+
+
+def test_the_enemy_is_the_one_of_that_half():
+    """The sides swap at half-time and in overtime: the one hit is an enemy each time, a team-mate never is."""
+    def half(t0, shooter_side):
+        other = "T" if shooter_side == "CT" else "CT"
+        rows = _rows(hurt=True, pitch=1.5)
+        rows["time"] += t0
+        rows["side"] = rows["player"].map({"ct": shooter_side, "t": other})
+        mate = rows[(rows["player"] == "ct") & (rows["event"] == "position")].assign(player="mate", steamid="3", x=250.0, y=20.0)
+        return pd.concat([rows, mate], ignore_index=True)
+
+    sal, _, check = aiming.salvo_rows(pd.concat([half(0.0, "CT"), half(100.0, "T"), half(200.0, "CT")], ignore_index=True))
+    shots = sal[sal["event"] == "salvo"]
+    assert list(shots["other"]) == ["t"] * 3 and list(shots["targetHow"]) == ["hit"] * 3
+    assert check["hits"] == 3 and check["nearMisses"] == 0
