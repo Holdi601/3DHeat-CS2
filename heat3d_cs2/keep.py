@@ -652,21 +652,22 @@ def read_props(path: str | Path, unread: list[str], last_tick: int | None = None
                 yield table
 
     def whole(props: set[str] | None):
-        """Properties read over the whole demo in one go, a window of ticks at a time."""
+        """Properties read over the whole demo, a window of ticks at a time: `props` in one go, or (None) all of them.
+        The grenades' are never read again in one go: the parser starts anew at each full packet for them whatever is
+        asked, so their pieces, which know what was there before, are nearer to it than the whole demo."""
         heavy = sum(weight.get(x, OBJECT) for x in props) if props else 0
         window = max(WINDOW, BUDGET // (CELL * players_per_tick * (heavy + BASE_TICKS))) if props else WINDOW
         for start in range(0, last_tick + 1, window):
             yield from groups(in_one_go if props else parser, start,
                               list(range(max(0, start - 1), min(start + window, last_tick + 1))), props)
-        yield from grenades(parser, [g for g in grenade if props is None or g in props])
+        if props is None:
+            yield from grenades(parser, grenade)
 
     in_one_go = _InOneGo(parser, listed)
     with pieces.files(path) as (parts, write):
         # Each piece is a demo of a minute: all its properties in a few calls of a tenth of a second.
         demos, odd_starts, weight, suspect = _starts(parts, write, last_tick, player + rules + teams)
         if demos:
-            tails = {x.split(".", 1)[-1] for x in odd_starts}
-            odd_starts |= {g for g in grenade if g.split(".", 1)[-1] in tails}
             fine = {x for x in player + rules + teams if x not in odd_starts}
             for k, part in enumerate(demos):
                 demo = DemoParser(write(part))
@@ -674,7 +675,7 @@ def read_props(path: str | Path, unread: list[str], last_tick: int | None = None
                 start = part.first + 1 if k else 0
                 end = min(part.last, last_tick)
                 yield from groups(demo, start, list(range(part.first if k else 0, end + 1)), fine, running)
-                yield from grenades(demo, [g for g in grenade if g not in odd_starts], start, part.last, running)
+                yield from grenades(demo, grenade, start, part.last, running)
                 del demo
             if odd_starts:
                 yield from whole(odd_starts)

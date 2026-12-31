@@ -1,6 +1,29 @@
 # Changelog
 
 
+## 1.15.0
+
+- **Matches convert much faster.** @PLAYERS@
+- **Long matches that ran out of memory convert now.** The converter needs less memory at a time, however long the
+  match is.
+- **A match that cannot be read says why.**
+
+### Details
+
+- The properties (`<match>.props.parquet`) are read a minute at a time: the demo is cut at its full packets, where the
+  game writes everything anew, and each piece is a small demo of its own (`heat3d_cs2/pieces.py`). Before, every parser
+  call went through the whole file, 150 to 400 times on a long match.
+- The values are now exactly those of a demo read from its start to its end in one go. Until 1.14.0 the parser started
+  anew at each full packet for most properties, and about 0.02 % of the rows were wrong: once a minute, the values of
+  dead players' pawns were told empty and then told again, and properties that stand for a whole list (a player's
+  figures per round, reserve ammunition, what was bought) jumped to another entry of the list. @PROOF@
+  Tables, match documents, view rows and the other sidecars are byte for byte the same.
+- A demo without full packets, or with one the parser does not read by itself, is read whole as before.
+- `HEAT3D_CS2_BUDGET_MB` is still what one parser call may hold; raising it no longer makes a long match much faster.
+- A failure whose exception cannot be handed from one process to another (the demo parser's own) was told as
+  "Can't pickle ..."; now its own reason is shown.
+
+
 ## 1.14.0
 
 - **See why a shot missed.** For every bullet: where it was aimed, where the spread sent it, and whether the aim,
