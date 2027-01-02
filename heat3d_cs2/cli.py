@@ -142,6 +142,25 @@ def _demos(args) -> int:
 DIED = "its converter process was ended from outside (out of memory?)"
 
 
+def worked(fn, name: str, files: list[Path], *rest) -> str:
+    """
+    `fn` in a worker process, its failure as a plain error with the reason. The demo parser's own exceptions (and its
+    panics) cannot be sent back to the program that waits, which then said "Can't pickle ..." instead of the reason.
+    """
+    try:
+        return fn(name, files, *rest)
+    except (KeyboardInterrupt, SystemExit):
+        raise
+    except BaseException as e:  # noqa: BLE001 - a parser panic is no Exception
+        said = str(e).strip() or type(e).__name__
+        if type(e).__module__ in ("DemoParser", "pyo3_runtime"):
+            said = (f"{', '.join(Path(f).name for f in files)} could not be read: no whole Counter-Strike 2 demo (cut off, "
+                    f"damaged, or from a newer version of the game); the reader said: {said}")
+        elif not isinstance(e, (RuntimeError, ValueError)):
+            said = f"{type(e).__name__}: {said}"
+    raise RuntimeError(said)
+
+
 def each(fn, todo: dict, jobs: int, *rest) -> int:
     """
     `fn(name, files, *rest)` for every match, `jobs` at a time, each result
@@ -160,7 +179,7 @@ def each(fn, todo: dict, jobs: int, *rest) -> int:
             futures = {}
             for name, files in items.items():
                 try:
-                    futures[pool.submit(fn, name, files, *rest)] = (name, files)
+                    futures[pool.submit(worked, fn, name, files, *rest)] = (name, files)
                 except BrokenProcessPool:
                     broken[name] = files
             for done in as_completed(futures):
