@@ -19,3 +19,11 @@ def test_an_unreadable_demo_says_why(tmp_path, capfd):
     for name in ("cut", "empty"):
         line = next(x for x in out.splitlines() if x.startswith(f"{name}: failed"))
         assert f"{name}.dem could not be read" in line
+
+
+def test_a_relative_game_folder_is_made_whole(tmp_path, monkeypatch):
+    got = []
+    monkeypatch.setattr(cli, "_layouts", lambda args: got.append(args.game) or 0)
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["layouts", "de_x", "-o", "out", "--game", "My CS2"]) == 0
+    assert got == [str(tmp_path / "My CS2")]

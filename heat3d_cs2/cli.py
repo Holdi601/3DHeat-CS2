@@ -425,6 +425,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("match", help="<match>.3dheat, or <match>.match.json from --loose")
     s.set_defaults(run=_scoreboard)
     args = parser.parse_args(argv)
+    if getattr(args, "game", None):
+        # Source2Viewer runs in a folder of its own: a path relative to this one would name nothing there.
+        args.game = os.path.abspath(os.path.expanduser(args.game))
     try:
         return args.run(args)
     except (FileNotFoundError, ValueError, RuntimeError) as e:
